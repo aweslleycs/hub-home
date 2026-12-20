@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hub Casa</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-voltar" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-fechar" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-fixar" viewBox="0 0 24 24"><path d="M9 4h6l-1 6 3 3H7l3-3-1-6zM12 13v7"/></symbol>
+  <symbol id="i-recarregar" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></symbol>
+  <symbol id="i-mais" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-mesa" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
+  <symbol id="i-controle" viewBox="0 0 24 24"><path d="M7 8h10a4 4 0 0 1 4 4l-.6 3.4a2.5 2.5 0 0 1-4.3 1.2L14.5 15h-5l-1.6 1.6a2.5 2.5 0 0 1-4.3-1.2L3 12a4 4 0 0 1 4-4z"/><path d="M8 10.5v3M6.5 12h3M15.5 11.5h.01M17.5 13h.01"/></symbol>
+  <symbol id="i-arquivo" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></symbol>
+  <symbol id="i-pasta" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-buscar" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+  <symbol id="i-app" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 12h6M12 9v6"/></symbol>
+</svg>
+
+<!-- Bolinha: arraste para mover, clique para abrir, solte atalhos em cima dela para guardar -->
+<div id="bolha" class="bolha" role="button" tabindex="0" aria-label="Hub Casa: abrir">
+  <svg class="rosto" viewBox="0 0 64 64" aria-hidden="true">
+    <defs>
+      <radialGradient id="r-halo" cx="50%" cy="50%" r="50%">
+        <stop offset="0" stop-color="var(--brilho)" stop-opacity=".0"/>
+        <stop offset=".62" stop-color="var(--brilho)" stop-opacity=".26"/>
+        <stop offset="1" stop-color="var(--brilho)" stop-opacity="0"/>
+      </radialGradient>
+      <radialGradient id="r-vidro" cx="50%" cy="42%" r="58%">
+        <stop offset="0" stop-color="#2a1d12" stop-opacity=".92"/>
+        <stop offset="1" stop-color="#120c07" stop-opacity=".96"/>
+      </radialGradient>
+    </defs>
+    <circle class="halo" cx="32" cy="32" r="32" fill="url(#r-halo)"/>
+    <circle class="cabeca" cx="32" cy="32" r="23.5" fill="url(#r-vidro)"/>
+    <g class="aneis">
+      <circle class="anel anel-ext" cx="32" cy="32" r="28.6"/>
+      <circle class="anel anel-meio" cx="32" cy="32" r="25.4"/>
+      <circle class="anel anel-int" cx="32" cy="32" r="21.2"/>
+      <g class="orbita orbita-1"><circle class="particula" cx="32" cy="3.4" r="1.2"/></g>
+      <g class="orbita orbita-2"><circle class="particula" cx="32" cy="6.6" r=".85"/></g>
+    </g>
+    <g class="olhos">
+      <rect class="olho" x="20.5" y="29" width="9" height="3.6" rx="1.8"/>
+      <rect class="olho" x="34.5" y="29" width="9" height="3.6" rx="1.8"/>
+    </g>
+    <path class="telhado" d="M24.5 22.5 32 16.8l7.5 5.7"/>
+  </svg>
+</div>
+
+<section id="painel" class="painel" hidden aria-label="Hub Casa">
+  <header class="topo" data-tauri-drag-region>
+    <div class="marca" data-tauri-drag-region><span class="mini-rosto" aria-hidden="true"></span><strong data-tauri-drag-region>Casa</strong></div>
+    <nav class="abas" role="tablist" aria-label="Seções">
+      <button class="aba ativa" role="tab" aria-selected="true" data-aba="atalhos">Atalhos</button>
+      <button class="aba" role="tab" aria-selected="false" data-aba="whatsapp">WhatsApp</button>
+      <button class="aba" role="tab" aria-selected="false" data-aba="instagram">Instagram</button>
+    </nav>
+    <div class="acoes">
+      <button id="b-recarregar" class="btn-icone" hidden aria-label="Recarregar" title="Recarregar a página"><svg class="ic"><use href="#i-recarregar"/></svg></button>
+      <button id="b-fixar" class="btn-icone" aria-pressed="false" aria-label="Manter aberto" title="Manter aberto (não recolhe ao clicar fora)"><svg class="ic"><use href="#i-fixar"/></svg></button>
+      <button id="b-fechar" class="btn-icone" aria-label="Recolher" title="Recolher (Esc)"><svg class="ic"><use href="#i-fechar"/></svg></button>
+    </div>
+  </header>
+
+  <main id="corpo" class="corpo">
+    <!-- Início: categorias -->
+    <div id="v-inicio" class="vista v-inicio">
+      <div class="barra">
+        <label class="busca"><svg class="ic"><use href="#i-buscar"/></svg><input id="busca" autocomplete="off" spellcheck="false" placeholder="Buscar jogo ou programa" aria-label="Buscar"></label>
+        <button id="b-importar" class="btn" title="Escolher entre os programas instalados (os mesmos do Menu Iniciar)"><svg class="ic"><use href="#i-app"/></svg>Instalados</button>
+        <button id="b-steam" class="btn btn-icone-texto" title="Adicionar os jogos instalados na Steam, com capa"><svg class="ic"><use href="#i-controle"/></svg>Steam</button>
+      </div>
+      <div id="categorias" class="categorias" role="list"></div>
+      <div id="resultados" class="resultados" role="list" hidden></div>
+    </div>
+
+    <!-- Categoria aberta: carrossel -->
+    <div id="v-categoria" class="vista v-categoria" hidden>
+      <div class="cat-topo">
+        <button id="b-voltar" class="btn-icone" aria-label="Voltar" title="Voltar (Esc)"><svg class="ic"><use href="#i-voltar"/></svg></button>
+        <h2 id="cat-nome" class="cat-nome"></h2>
+        <span id="cat-conta" class="cat-conta num"></span>
+        <button id="b-adicionar" class="btn" title="Escolher um programa ou atalho"><svg class="ic"><use href="#i-mais"/></svg>Adicionar</button>
+      </div>
+      <div id="palco" class="palco" tabindex="0" aria-roledescription="carrossel" aria-label="Itens da categoria">
+        <div id="trilho" class="trilho"></div>
+      </div>
+      <div class="legenda">
+        <strong id="leg-nome"></strong>
+        <span class="dica">Gire com a roda ou ← →, Enter abre, clique direito edita</span>
+      </div>
+      <div id="cat-vazia" class="vazio" hidden>
+        <p><strong>Categoria vazia</strong>Arraste atalhos para cá (com o painel fixado) ou para a bolinha, ou use Adicionar.</p>
+      </div>
+    </div>
+
+    <!-- Importar: programas instalados (Menu Iniciar) ou arquivos soltos na bolinha -->
+    <div id="v-importar" class="vista v-importar" hidden>
+      <div class="cat-topo">
+        <button id="b-imp-voltar" class="btn-icone" aria-label="Voltar"><svg class="ic"><use href="#i-voltar"/></svg></button>
+        <h2 class="cat-nome" id="imp-titulo">Programas instalados</h2>
+        <span id="imp-conta" class="cat-conta num"></span>
+      </div>
+      <div class="barra barra-imp"><label class="busca"><svg class="ic"><use href="#i-buscar"/></svg><input id="imp-busca" autocomplete="off" spellcheck="false" placeholder="Filtrar a lista" aria-label="Filtrar"></label></div>
+      <div id="imp-lista" class="imp-lista" role="list"></div>
+      <div class="imp-rodape">
+        <label class="marcar marcar-2" id="imp-guardar-rot"><input type="checkbox" id="imp-guardar" checked><span>Tirar da área de trabalho<span class="nota">Vão para uma pasta do Hub Casa. Tirar do Hub devolve.</span></span></label>
+        <button id="b-imp-ok" class="btn btn-primario">Adicionar</button>
+      </div>
+    </div>
+
+    <!-- Abas com site: a página fica por cima desta área -->
+    <div id="v-web" class="vista v-web" hidden>
+      <p id="web-msg" class="msg-info">Carregando…</p>
+    </div>
+  </main>
+
+  <div id="soltar" class="soltar" hidden><svg class="ic"><use href="#i-mais"/></svg><span>Solte para guardar no Hub</span></div>
+  <div id="menu" class="menu" hidden role="menu"></div>
+  <div id="aviso" class="aviso" hidden role="status"></div>
+</section>
+
+<script src="app.js"></script>
+</body>
+</html>

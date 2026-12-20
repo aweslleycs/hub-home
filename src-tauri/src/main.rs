@@ -1,0 +1,253 @@
+// Hub Casa: casca Tauri. Bolinha na tela (janela "main"), bandeja, início com o Windows, instância única.
+// A interface (webview "ui") ocupa a janela inteira; WhatsApp e Instagram são webviews filhas da mesma janela,
+// mostradas por cima da área de conteúdo quando a aba delas está aberta. Elas não têm acesso a nenhum comando.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod sistema;
+
+use std::fs;
+use std::path::PathBuf;
+use tauri::{
+    menu::{Menu, MenuItem, PredefinedMenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    webview::WebviewBuilder,
+    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl, WindowEvent,
+};
+use tauri_plugin_autostart::ManagerExt;
+use tauri_plugin_opener::OpenerExt;
+
+const BOLHA: f64 = 80.0;
+const SITES: &[(&str, &str)] = &[("whatsapp", "https://web.whatsapp.com/"), ("instagram", "https://www.instagram.com/")];
+
+fn pasta(app: &AppHandle) -> PathBuf {
+    let p = app.path().app_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("hub-casa"));
+    let _ = fs::create_dir_all(&p);
+    p
+}
+
+fn mostrar(app: &AppHandle) {
+    if let Some(w) = app.get_window("main") {
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+    let _ = app.emit_to("ui", "abrir-painel", ());
+}
+
+// ---------- dados (categorias e atalhos) ----------
+#[tauri::command]
+fn dados_ler(app: AppHandle) -> Option<String> {
+    fs::read_to_string(pasta(&app).join("atalhos.json")).ok()
+}
+
+#[tauri::command]
+fn dados_gravar(app: AppHandle, json: String) -> Result<(), String> {
+    let p = pasta(&app);
+    let tmp = p.join("atalhos.json.tmp");
+    fs::write(&tmp, json).map_err(|e| e.to_string())?;
+    fs::rename(&tmp, p.join("atalhos.json")).map_err(|e| e.to_string())
+}
+
+// ---------- abrir programa, jogo ou site ----------
+#[tauri::command]
+fn abrir(app: AppHandle, alvo: String) -> Result<(), String> {
+    let caminho = std::path::Path::new(&alvo);
+    if alvo.starts_with("shell:") {
+        // programa instalado (Menu Iniciar / Microsoft Store): o Explorer abre pelo AppID
+        std::process::Command::new("explorer").arg(&alvo).spawn().map(|_| ()).map_err(|e| e.to_string())
+    } else if alvo.contains("://") && !caminho.exists() {
+        app.opener().open_url(&alvo, None::<&str>).map_err(|e| e.to_string())
+    } else if caminho.exists() {
+        app.opener().open_path(&alvo, None::<&str>).map_err(|e| e.to_string())
+    } else {
+        Err("o arquivo não existe mais".into())
+    }
+}
+
+// ---------- Windows: área de trabalho, Steam, ícones ----------
+#[tauri::command]
+async fn area_de_trabalho() -> Vec<sistema::ItemMesa> {
+    sistema::area_de_trabalho()
+}
+
+#[tauri::command]
+async fn instalados() -> Vec<sistema::ItemMesa> {
+    sistema::instalados()
+}
+
+#[tauri::command]
+async fn descrever(caminhos: Vec<String>) -> Vec<sistema::ItemMesa> {
+    sistema::descrever(&caminhos)
+}
+
+/// capas da Steam são copiadas para a pasta do app (a interface só lê de lá, e sobrevivem a limpar o cache da Steam)
+#[tauri::command]
+async fn steam_jogos(app: AppHandle) -> Vec<sistema::Jogo> {
+    let capas = pasta(&app).join("capas");
+    sistema::steam_jogos().into_iter().map(|mut j| {
+        j.capa = j.capa.and_then(|c| sistema::copiar_capa(&c, &capas).ok());
+        j
+    }).collect()
+}
+
+#[tauri::command]
+async fn steam_capa(app: AppHandle, appid: String) -> Option<String> {
+    sistema::steam_capa(&appid).and_then(|c| sistema::copiar_capa(&c, &pasta(&app).join("capas")).ok())
+}
+
+#[tauri::command]
+async fn copiar_capa(app: AppHandle, origem: String) -> Result<String, String> {
+    sistema::copiar_capa(&origem, &pasta(&app).join("capas"))
+}
+
+#[tauri::command]
+async fn icone(app: AppHandle, caminho: String) -> Option<String> {
+    sistema::icone(&caminho, &pasta(&app).join("icones"))
+}
+
+#[tauri::command]
+async fn guardar(app: AppHandle, caminho: String) -> Result<String, String> {
+    sistema::guardar(&caminho, &pasta(&app).join("guardados"))
+}
+
+#[tauri::command]
+async fn guardar_admin(app: AppHandle, caminhos: Vec<String>) -> Vec<Option<String>> {
+    sistema::guardar_admin(&caminhos, &pasta(&app).join("guardados"))
+}
+
+#[tauri::command]
+async fn devolver(caminho: String) -> Result<String, String> {
+    sistema::devolver(&caminho)
+}
+
+#[tauri::command]
+fn pasta_guardados(app: AppHandle) -> String {
+    pasta(&app).join("guardados").to_string_lossy().to_string()
+}
+
+// ---------- abas com site (WhatsApp, Instagram) ----------
+// async: criar webview num comando síncrono trava no Windows
+#[tauri::command]
+async fn web_mostrar(app: AppHandle, nome: String, x: f64, y: f64, w: f64, h: f64) -> Result<(), String> {
+    let url = SITES.iter().find(|(n, _)| *n == nome).map(|(_, u)| *u).ok_or("site desconhecido")?;
+    let rotulo = format!("web-{nome}");
+    for (r, wv) in app.webviews() {
+        if r.starts_with("web-") && r != rotulo { let _ = wv.hide(); }
+    }
+    let (pos, tam) = (LogicalPosition::new(x, y), LogicalSize::new(w, h));
+    if let Some(wv) = app.get_webview(&rotulo) {
+        wv.set_position(pos).map_err(|e| e.to_string())?;
+        wv.set_size(tam).map_err(|e| e.to_string())?;
+        wv.show().map_err(|e| e.to_string())?;
+        let _ = wv.set_focus();
+        return Ok(());
+    }
+    let janela = app.get_window("main").ok_or("janela principal fechada")?;
+    let fora = app.clone();
+    let wb = WebviewBuilder::new(&rotulo, WebviewUrl::External(url.parse().map_err(|_| "endereço inválido")?))
+        // link que abriria outra janela (target=_blank) vai para o navegador padrão
+        .on_new_window(move |destino, _| {
+            let _ = fora.opener().open_url(destino.as_str(), None::<&str>);
+            tauri::webview::NewWindowResponse::Deny
+        });
+    janela.add_child(wb, pos, tam).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn web_esconder(app: AppHandle) {
+    for (r, wv) in app.webviews() {
+        if r.starts_with("web-") { let _ = wv.hide(); }
+    }
+}
+
+#[tauri::command]
+fn web_recarregar(app: AppHandle, nome: String) {
+    if let Some(wv) = app.get_webview(&format!("web-{nome}")) {
+        let _ = wv.eval("location.reload()");
+    }
+}
+
+fn criar_janela(app: &tauri::App) -> tauri::Result<()> {
+    let janela = tauri::window::WindowBuilder::new(app, "main")
+        .title("Hub Casa")
+        .inner_size(BOLHA, BOLHA)
+        // sem isto o Windows impõe largura mínima de ~136 px e a bolinha fica com sobra invisível dos lados
+        .min_inner_size(BOLHA, BOLHA)
+        .resizable(false)
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .visible(false)
+        .build()?;
+    // o Windows cria com no mínimo ~136 px de largura; depois de criada aceita 80
+    janela.set_size(LogicalSize::new(BOLHA, BOLHA))?;
+    // a interface acompanha o tamanho exato da janela (ver on_window_event); auto_resize manteria a proporção inicial
+    let ui = WebviewBuilder::new("ui", WebviewUrl::App("index.html".into())).transparent(true);
+    janela.add_child(ui, LogicalPosition::new(0.0, 0.0), LogicalSize::new(BOLHA, BOLHA))?;
+    // posição inicial: borda direita, 40% da altura (o Hub do trabalho fica em 60%); a UI depois lembra onde você deixou
+    if let Some(m) = janela.current_monitor().ok().flatten().or_else(|| janela.primary_monitor().ok().flatten()) {
+        let f = m.scale_factor();
+        let (p, s) = (m.position(), m.size());
+        let x = p.x + s.width as i32 - ((BOLHA + 8.0) * f) as i32;
+        let y = p.y + (s.height as f64 * 0.4) as i32;
+        let _ = janela.set_position(tauri::PhysicalPosition::new(x, y));
+    }
+    Ok(())
+}
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| mostrar(app)))
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
+        .invoke_handler(tauri::generate_handler![
+            dados_ler, dados_gravar, abrir, area_de_trabalho, instalados, descrever, copiar_capa, steam_jogos, steam_capa, icone, guardar, guardar_admin, devolver,
+            pasta_guardados, web_mostrar, web_esconder, web_recarregar
+        ])
+        .setup(|app| {
+            let abrir_m = MenuItem::with_id(app, "abrir", "Abrir o Hub Casa", true, None::<&str>)?;
+            let separador = PredefinedMenuItem::separator(app)?;
+            let sair = MenuItem::with_id(app, "sair", "Fechar o Hub Casa", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&abrir_m, &separador, &sair])?;
+            TrayIconBuilder::with_id("principal")
+                .icon(app.default_window_icon().unwrap().clone())
+                .tooltip("Hub Casa")
+                .menu(&menu)
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, e| match e.id.as_ref() {
+                    "abrir" => mostrar(app),
+                    "sair" => app.exit(0),
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, e| {
+                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
+                        mostrar(tray.app_handle());
+                    }
+                })
+                .build(app)?;
+            if !cfg!(debug_assertions) { let _ = app.autolaunch().enable(); }
+            criar_janela(app)?;
+            Ok(())
+        })
+        .on_window_event(|w, e| {
+            if w.label() != "main" { return; }
+            match e {
+                WindowEvent::CloseRequested { api, .. } => {
+                    api.prevent_close();
+                    let _ = w.hide();
+                }
+                WindowEvent::Resized(tam) => {
+                    if let Some(ui) = w.app_handle().get_webview("ui") {
+                        let _ = ui.set_position(tauri::PhysicalPosition::new(0, 0));
+                        let _ = ui.set_size(*tam);
+                    }
+                }
+                _ => {}
+            }
+        })
+        .run(tauri::generate_context!())
+        .expect("erro ao iniciar o Hub Casa");
+}

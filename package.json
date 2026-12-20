@@ -1,0 +1,13 @@
+{
+  "name": "hub-casa",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Hub Casa: bolinha na tela com atalhos em carrossel por categoria, WhatsApp e Instagram (Tauri 2). UI em ui/, HTML/JS puro, sem build.",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "icones": "tauri icon icone.png"
+  },
+  "devDependencies": { "@tauri-apps/cli": "^2.1.0" }
+}
