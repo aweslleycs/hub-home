@@ -3,7 +3,7 @@
 Todas as mudanças do Hub Home, da mais nova para a mais antiga. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o [SemVer](https://semver.org/lang/pt-BR/).
 
-## [Não lançado]
+## [0.3.0] - 2026-12-20
 
 ### Novo
 - **Gravação de tela:** escolha a tela ou a janela numa lista com o ícone de cada programa, ou grave a janela da
@@ -15,10 +15,6 @@ Todas as mudanças do Hub Home, da mais nova para a mais antiga. O formato segue
 - **Foco:** pomodoro com anel de progresso na bolinha. Os avisos dos sites esperam até o fim; no fim, pausa ou mais um
   foco. Começa pelo Início, pela paleta ou pelo chat ("foco 50 min").
 - Cartão **Ferramentas** no Início, com Gravar tela, Copiados e Foco.
-
-## [0.3.0] - 2026-12-20
-
-### Novo
 - **Chat:** aba que organiza o dia. Entende pedidos em português ("me lembra de beber água a cada 2 horas",
   "todo dia às 21h tomar o remédio", "amanhã às 14h consulta no dentista") e lê o PDF de um plano de dieta,
   transformando cada refeição num aviso diário com o que comer. Tudo aparece para conferir (hora editável) antes de criar.
