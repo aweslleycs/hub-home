@@ -3,11 +3,16 @@
 // mostradas por cima da área de conteúdo quando a aba delas está aberta. Elas não têm acesso a nenhum comando.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod assistente;
+mod downloads;
 mod extras;
 mod jogo;
 mod notificacoes;
 mod pc;
+mod rede;
+mod sensores;
 mod sistema;
+mod teclas;
 
 use std::fs;
 use std::path::PathBuf;
@@ -214,17 +219,119 @@ async fn apps_abertos() -> Vec<(String, String)> {
     tauri::async_runtime::spawn_blocking(jogo::apps_abertos).await.unwrap_or_default()
 }
 
-/// tecla global da paleta de comandos ("" desliga)
+/// teclas de atalho globais: mapa ação → combinação; devolve os erros por ação
 #[tauri::command]
-fn paleta_tecla(app: AppHandle, tecla: String) -> Result<(), String> {
-    use tauri_plugin_global_shortcut::GlobalShortcutExt;
-    let gs = app.global_shortcut();
-    let _ = gs.unregister_all();
-    if tecla.trim().is_empty() { return Ok(()); }
-    gs.register(tecla.as_str()).map_err(|e| {
-        let m = e.to_string();
-        if m.to_lowercase().contains("already") || m.contains("registered") { "essa combinação já é usada por outro programa".into() } else { m }
-    })
+fn teclas_definir(app: AppHandle, mapa: std::collections::HashMap<String, String>) -> std::collections::HashMap<String, String> {
+    teclas::definir(&app, mapa)
+}
+
+/// solta as teclas enquanto a pessoa grava uma combinação nova
+#[tauri::command]
+fn teclas_pausar(app: AppHandle) {
+    teclas::pausar(&app);
+}
+
+/// modo jogo ligado/desligado à mão; devolve o novo estado
+#[tauri::command]
+fn jogo_alternar() -> bool {
+    jogo::alternar_manual()
+}
+
+/// desempenho máximo (None = inverte); devolve o novo estado
+#[tauri::command]
+async fn desempenho_alternar(ligar: Option<bool>) -> bool {
+    tauri::async_runtime::spawn_blocking(move || jogo::desempenho(ligar)).await.unwrap_or(false)
+}
+
+/// posição do mouse na tela (pixels físicos), para o rosto da bolinha olhar para ele
+#[tauri::command]
+fn cursor_pos() -> (i32, i32) {
+    #[cfg(windows)]
+    unsafe {
+        let mut p = windows::Win32::Foundation::POINT::default();
+        let _ = windows::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut p);
+        return (p.x, p.y);
+    }
+    #[allow(unreachable_code)]
+    (0, 0)
+}
+
+// ---------- temperatura da CPU (driver PawnIO) ----------
+#[tauri::command]
+async fn sensores_estado() -> sensores::Estado {
+    tauri::async_runtime::spawn_blocking(sensores::estado).await.expect("estado dos sensores")
+}
+
+/// pede a permissão de administrador e instala o driver e a tarefa do leitor
+#[tauri::command]
+async fn sensores_instalar() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(sensores::instalar).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn sensores_remover() {
+    let _ = tauri::async_runtime::spawn_blocking(sensores::remover).await;
+}
+
+// ---------- ping no jogo e ExitLag ----------
+#[tauri::command]
+fn rede_config(config: rede::Config) {
+    rede::configurar(config);
+}
+
+#[tauri::command]
+async fn exitlag_estado() -> rede::ExitLag {
+    tauri::async_runtime::spawn_blocking(rede::exitlag).await.unwrap_or_default()
+}
+
+#[tauri::command]
+fn exitlag_abrir() -> Result<(), String> {
+    rede::abrir_exitlag()
+}
+
+// ---------- organizador de downloads ----------
+#[tauri::command]
+fn downloads_config(config: downloads::Config) {
+    downloads::configurar(config);
+}
+
+#[tauri::command]
+async fn downloads_organizar() -> Vec<downloads::Movido> {
+    tauri::async_runtime::spawn_blocking(downloads::organizar).await.unwrap_or_default()
+}
+
+#[tauri::command]
+async fn downloads_desfazer(lista: Vec<downloads::Movido>) -> usize {
+    tauri::async_runtime::spawn_blocking(move || downloads::desfazer(lista)).await.unwrap_or(0)
+}
+
+#[tauri::command]
+fn downloads_pasta() -> String {
+    downloads::pasta().to_string_lossy().into()
+}
+
+// ---------- assistente do chat ----------
+/// grava, apaga ("") ou consulta (null) a chave do Claude; devolve se há chave
+#[tauri::command]
+fn ia_chave(chave: Option<String>) -> Result<bool, String> {
+    assistente::chave(chave)
+}
+
+#[tauri::command]
+async fn ia_conversar(historico: Vec<assistente::Fala>, contexto: String, pdf: Option<String>) -> Result<assistente::Resposta, String> {
+    assistente::conversar(historico, contexto, pdf).await
+}
+
+/// arquivo arrastado para o chat (PDF ou texto): nome e conteúdo em base64
+#[tauri::command]
+async fn arquivo_b64(caminho: String) -> Result<(String, String), String> {
+    tauri::async_runtime::spawn_blocking(move || assistente::arquivo_b64(&caminho)).await.map_err(|e| e.to_string())?
+}
+
+/// texto de um PDF (base64), para o assistente local
+#[tauri::command]
+async fn pdf_texto(pdf: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || assistente::pdf_texto(&pdf)).await.map_err(|e| e.to_string())?
 }
 
 /// atualização: procura uma versão nova na release do GitHub
@@ -263,7 +370,9 @@ fn modo_jogo() -> bool {
 
 #[tauri::command]
 fn balao_mostrar(app: AppHandle, aviso: serde_json::Value) -> bool {
-    if notificacoes::ocupado() || jogo::jogando() { return false; }
+    // avisos do próprio jogo (sugestão de desempenho, ping alto) aparecem por cima, sem tirar o foco
+    let durante_jogo = aviso.get("durante_jogo").and_then(|v| v.as_bool()).unwrap_or(false);
+    if !durante_jogo && (notificacoes::ocupado() || jogo::jogando()) { return false; }
     let _ = app.emit_to("balao", "balao-novo", aviso);
     true
 }
@@ -411,6 +520,10 @@ fn criar_janela(app: &tauri::App) -> tauri::Result<()> {
 }
 
 fn main() {
+    // papéis sem janela, usados pela temperatura da CPU (rodam como administrador; ver sensores.rs)
+    if std::env::args().any(|a| a == "--sensores") { return sensores::papel_leitor(); }
+    if std::env::args().any(|a| a == "--instalar-sensores") { std::process::exit(sensores::papel_instalar()); }
+    if std::env::args().any(|a| a == "--sensores-precisa") { std::process::exit(sensores::papel_precisa()); }
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| mostrar(app)))
         .plugin(tauri_plugin_opener::init())
@@ -419,16 +532,7 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, _atalho, ev| {
-                    if ev.state() == tauri_plugin_global_shortcut::ShortcutState::Pressed {
-                        // a tecla da paleta: traz o Hub para a frente com a busca aberta
-                        jogo::liberar(app);
-                        if let Some(w) = app.get_window("main") { let _ = w.show(); let _ = w.set_focus(); }
-                        // o teclado vai para a janela; sem isto ele não chega ao webview da interface
-                        if let Some(v) = app.get_webview("ui") { let _ = v.set_focus(); }
-                        let _ = app.emit_to("ui", "paleta", ());
-                    }
-                })
+                .with_handler(|app, atalho, ev| teclas::ao_apertar(app, atalho, ev.state()))
                 .build(),
         )
         .invoke_handler(tauri::generate_handler![
@@ -436,7 +540,10 @@ fn main() {
             pasta_guardados, web_mostrar, web_esconder, web_recarregar, web_fechar, midia_info, midia_acao,
             mais_usados, integracao_segredo, integracao_enviar, tema_sites, protocolos,
             web_preparar, balao_mostrar, balao_tamanho, notificacao_clicada, navegadores, jogos_conhecidos, modo_jogo,
-            pc_leitura, modo_jogo_config, apps_abertos, paleta_tecla, atualizacao_verificar, atualizacao_instalar
+            pc_leitura, modo_jogo_config, apps_abertos, atualizacao_verificar, atualizacao_instalar,
+            teclas_definir, teclas_pausar, jogo_alternar, desempenho_alternar, cursor_pos,
+            sensores_estado, sensores_instalar, sensores_remover, rede_config, exitlag_estado, exitlag_abrir,
+            downloads_config, downloads_organizar, downloads_desfazer, downloads_pasta, ia_chave, ia_conversar, pdf_texto, arquivo_b64
         ])
         .setup(|app| {
             let abrir_m = MenuItem::with_id(app, "abrir", "Abrir o Hub Home", true, None::<&str>)?;
@@ -463,6 +570,7 @@ fn main() {
             criar_janela(app)?;
             notificacoes::criar_balao(app)?;
             jogo::vigiar(app.handle().clone());
+            downloads::vigiar(app.handle().clone());
             // tempo de uso dos programas: só neste PC, para montar os "mais usados" do Início
             let uso = std::sync::Arc::new(extras::EstadoUso::abrir(&pasta(app.handle())));
             app.manage(uso.clone());

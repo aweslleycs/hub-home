@@ -1,7 +1,8 @@
 // Modo jogo: com um jogo (ou qualquer app em tela cheia) na frente, o Hub some e passa a gastar o mínimo.
 // Esconde a bolinha e o balão sem roubar foco, congela a renderização das páginas, pede ao WebView2 que libere
 // memória dos sites e baixa a prioridade do processo (EcoQoS). Quando o jogo sai da frente, tudo volta como estava.
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+// O modo também pode ser ligado à mão (tecla de atalho), e o "desempenho máximo" pode ser sempre, perguntado ou nunca.
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
@@ -15,8 +16,12 @@ static ESCONDEU: AtomicBool = AtomicBool::new(false);
 static CONHECIDOS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// páginas que estavam visíveis antes de congelar
 static VISIVEIS: Mutex<Vec<String>> = Mutex::new(Vec::new());
-/// a pessoa pode desligar o modo jogo inteiro em Aparência
+/// a pessoa pode desligar a detecção automática em Configurações
 static ATIVO: AtomicBool = AtomicBool::new(true);
+/// modo jogo ligado pela tecla de atalho (vale mesmo sem detecção automática)
+static MANUAL: AtomicBool = AtomicBool::new(false);
+/// processo da janela que fez o modo entrar (o monitor de ping mede a conexão dele)
+static PID_JOGO: AtomicU32 = AtomicU32::new(0);
 
 pub fn jogando() -> bool { JOGANDO.load(Relaxed) && !LIBERADO.load(Relaxed) }
 
@@ -32,7 +37,7 @@ pub fn vigiar(app: AppHandle) {
         let mut fora = 0u8;
         loop {
             std::thread::sleep(Duration::from_secs(2));
-            let agora = ATIVO.load(Relaxed) && detectar();
+            let agora = MANUAL.load(Relaxed) || (ATIVO.load(Relaxed) && detectar());
             let antes = JOGANDO.load(Relaxed);
             if agora { fora = 0; } else if antes { fora += 1; if fora < 3 { continue; } }
             if agora == antes { continue; }
@@ -41,10 +46,27 @@ pub fn vigiar(app: AppHandle) {
             let a = app.clone();
             let _ = app.run_on_main_thread(move || if agora { entrar(&a) } else if !liberado { sair(&a) } else { economizar(false) });
             // pré-jogo fora da thread da interface: energia e apps a fechar/reabrir
-            std::thread::spawn(move || if agora { pre::preparar() } else { pre::restaurar() });
+            let a = app.clone();
+            std::thread::spawn(move || if agora { pre::preparar(&a) } else { pre::restaurar() });
+            if agora { crate::rede::comecar(app.clone(), PID_JOGO.load(Relaxed)); } else { crate::rede::parar(); }
             let _ = app.emit("modo-jogo", agora);
         }
     });
+}
+
+/// tecla de atalho: liga ou desliga o modo jogo na hora; devolve o novo estado
+pub fn alternar_manual() -> bool {
+    let novo = !(MANUAL.load(Relaxed) || JOGANDO.load(Relaxed));
+    MANUAL.store(novo, Relaxed);
+    if novo { PID_JOGO.store(pid_em_foco(), Relaxed); }
+    novo
+}
+
+/// tecla de atalho ou botão do aviso: liga/desliga o desempenho máximo (None = inverte); devolve o novo estado
+pub fn desempenho(ligar: Option<bool>) -> bool {
+    let ligar = ligar.unwrap_or(!pre::desempenho_ligado());
+    pre::energia(ligar);
+    pre::desempenho_ligado()
 }
 
 /// a pessoa pediu o Hub (bandeja): mostra mesmo com o jogo aberto
@@ -157,6 +179,7 @@ fn detectar() -> bool {
         let mut pid = 0u32;
         GetWindowThreadProcessId(h, Some(&mut pid));
         if pid == 0 || pid == std::process::id() { return false; }
+        PID_JOGO.store(pid, Relaxed);
         let mut cls = [0u16; 64];
         let n = GetClassNameW(h, &mut cls).max(0) as usize;
         if matches!(String::from_utf16_lossy(&cls[..n]).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") { return false; }
@@ -178,6 +201,50 @@ fn detectar() -> bool {
 
 #[cfg(not(windows))]
 fn detectar() -> bool { false }
+
+/// processo da janela em primeiro plano
+fn pid_em_foco() -> u32 {
+    #[cfg(windows)]
+    unsafe {
+        use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid));
+        return pid;
+    }
+    #[allow(unreachable_code)]
+    0
+}
+
+/// nome do executável (minúsculas) e PID de todos os processos; barato, sem abrir nenhum deles
+pub fn processos_com_pid() -> Vec<(String, u32)> {
+    let mut r = Vec::new();
+    #[cfg(windows)]
+    unsafe {
+        use windows::Win32::System::Diagnostics::ToolHelp::*;
+        let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return r };
+        let mut e = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut ok = Process32FirstW(snap, &mut e).is_ok();
+        while ok {
+            let n = e.szExeFile.iter().position(|c| *c == 0).unwrap_or(e.szExeFile.len());
+            r.push((String::from_utf16_lossy(&e.szExeFile[..n]).to_lowercase(), e.th32ProcessID));
+            ok = Process32NextW(snap, &mut e).is_ok();
+        }
+        let _ = windows::Win32::Foundation::CloseHandle(snap);
+    }
+    r
+}
+
+/// nome amigável de um processo (arquivo sem .exe), para os avisos
+pub fn nome_do_pid(pid: u32) -> Option<String> {
+    #[cfg(windows)]
+    {
+        let exe = exe_do_pid(pid)?;
+        let arq = exe.rsplit('\\').next().unwrap_or(&exe);
+        return Some(arq.trim_end_matches(".exe").to_string());
+    }
+    #[allow(unreachable_code)]
+    { let _ = pid; None }
+}
 
 #[cfg(windows)]
 fn exe_do_pid(pid: u32) -> Option<String> {
@@ -207,9 +274,13 @@ fn eh_jogo(exe: &str) -> bool {
 // ---------- configuração vinda da interface ----------
 #[derive(serde::Deserialize, Default, Clone)]
 pub struct Config {
+    /// detectar jogo automaticamente (com isto desligado, só a tecla de atalho liga o modo)
     pub ativo: bool,
-    pub desempenho: bool,
+    /// desempenho máximo ao jogar: "sempre", "perguntar" (aviso com botão) ou "nunca"
+    pub desempenho: String,
+    /// executáveis para fechar ao jogar
     pub fechar: Vec<String>,
+    /// reabrir esses programas quando o jogo terminar
     pub reabrir: bool,
 }
 
@@ -256,18 +327,46 @@ pub fn apps_abertos() -> Vec<(String, String)> { Vec::new() }
 mod pre {
     use super::*;
 
-    pub static CONFIG: Mutex<Config> = Mutex::new(Config { ativo: true, desempenho: false, fechar: Vec::new(), reabrir: true });
+    pub static CONFIG: Mutex<Config> = Mutex::new(Config { ativo: true, desempenho: String::new(), fechar: Vec::new(), reabrir: true });
     /// plano de energia antes do jogo (para voltar) e se foi trocado o "modo de energia" (notebook)
     static PLANO: Mutex<Option<windows_guid::G>> = Mutex::new(None);
     static OVERLAY: Mutex<Option<windows_guid::G>> = Mutex::new(None);
     /// caminhos dos programas fechados para o jogo (para reabrir depois)
     static FECHADOS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
-    pub fn preparar() {
+    pub fn preparar(app: &AppHandle) {
         let c = CONFIG.lock().map(|c| c.clone()).unwrap_or_default();
-        if c.desempenho { energia(true); }
+        match c.desempenho.as_str() {
+            "sempre" => energia(true),
+            // a interface mostra o aviso "que tal ligar o desempenho?" com botão e a tecla de atalho
+            "perguntar" if !desempenho_ligado() => {
+                let jogo = nome_do_pid(PID_JOGO.load(Relaxed)).unwrap_or_default();
+                let _ = app.emit("jogo-sugestao", jogo);
+            }
+            _ => {}
+        }
         if !c.fechar.is_empty() { fechar(&c.fechar); }
     }
+
+    /// o plano "Alto desempenho" (ou o modo "Melhor desempenho") está ativo agora
+    #[cfg(windows)]
+    pub fn desempenho_ligado() -> bool {
+        use windows::core::GUID;
+        use windows::Win32::System::Power::PowerGetActiveScheme;
+        const ALTO: GUID = GUID::from_u128(0x8c5e7fda_e8bf_4a96_9a85_a6e23a8c635c);
+        const OV_MAX: GUID = GUID::from_u128(0xded574b5_45a0_4f42_8737_46345c09c238);
+        unsafe {
+            let mut p: *mut GUID = std::ptr::null_mut();
+            if PowerGetActiveScheme(None, &mut p).is_ok() && !p.is_null() {
+                let atual = *p;
+                let _ = windows::Win32::Foundation::LocalFree(Some(windows::Win32::Foundation::HLOCAL(p as _)));
+                if atual == ALTO { return true; }
+            }
+            overlay(None) == Some(OV_MAX)
+        }
+    }
+    #[cfg(not(windows))]
+    pub fn desempenho_ligado() -> bool { false }
 
     pub fn restaurar() {
         energia(false);
@@ -292,7 +391,7 @@ mod pre {
 
     /// "Alto desempenho" se o PC tem esse plano; senão (notebook moderno), o modo de energia "Melhor desempenho"
     #[cfg(windows)]
-    fn energia(ligar: bool) {
+    pub fn energia(ligar: bool) {
         use windows::core::GUID;
         use windows::Win32::System::Power::{PowerGetActiveScheme, PowerSetActiveScheme};
         const ALTO: GUID = GUID::from_u128(0x8c5e7fda_e8bf_4a96_9a85_a6e23a8c635c);
@@ -304,6 +403,7 @@ mod pre {
                 let atual = *p;
                 let _ = windows::Win32::Foundation::LocalFree(Some(windows::Win32::Foundation::HLOCAL(p as _)));
                 if atual == ALTO { return; } // já está no máximo
+                if overlay(None) == Some(OV_MAX) { return; }
                 if PowerSetActiveScheme(None, Some(&ALTO)).is_ok() {
                     if let Ok(mut s) = PLANO.lock() { *s = Some(G(atual)); }
                 } else if let Some(antes) = overlay(Some(OV_MAX)) {
@@ -316,7 +416,7 @@ mod pre {
         }
     }
     #[cfg(not(windows))]
-    fn energia(_: bool) {}
+    pub fn energia(_: bool) {}
 
     /// modo de energia do Windows 10/11 (o controle deslizante da bateria). API do powrprof sem cabeçalho público:
     /// lê o atual e, se pedido, troca; devolve o anterior
@@ -371,24 +471,7 @@ mod pre {
             fechados.push(exe.clone());
         }
         // WM_CLOSE nas janelas de cada programa escolhido
-        let pids: Vec<u32> = {
-            use windows::Win32::System::Diagnostics::ToolHelp::*;
-            let mut v = Vec::new();
-            unsafe {
-                if let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) {
-                    let mut e = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
-                    let mut ok = Process32FirstW(snap, &mut e).is_ok();
-                    while ok {
-                        let n = e.szExeFile.iter().position(|c| *c == 0).unwrap_or(e.szExeFile.len());
-                        let nome = String::from_utf16_lossy(&e.szExeFile[..n]).to_lowercase();
-                        if alvo.contains(&nome) && nome != "onedrive.exe" { v.push(e.th32ProcessID); }
-                        ok = Process32NextW(snap, &mut e).is_ok();
-                    }
-                    let _ = windows::Win32::Foundation::CloseHandle(snap);
-                }
-            }
-            v
-        };
+        let pids: Vec<u32> = processos_com_pid().into_iter().filter(|(n, _)| alvo.contains(n) && n != "onedrive.exe").map(|(_, p)| p).collect();
         unsafe extern "system" fn cada(h: HWND, l: LPARAM) -> windows::core::BOOL {
             let pids = &*(l.0 as *const Vec<u32>);
             let mut pid = 0;

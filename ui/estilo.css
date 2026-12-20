@@ -508,3 +508,114 @@ button { cursor: pointer; }
 .ap-fechar { grid-template-columns: auto 1fr auto; align-items: center; }
 .ap-chip-x { border-style: solid; padding: 0 8px 0 11px; }
 .ap-chip-x .ic { width: 13px; height: 13px; }
+
+/* =====================================================================================================
+   v0.3.0: Configurações, Histórico, Chat e rosto vivo
+   ===================================================================================================== */
+
+/* ---------- Configurações: teclas de atalho ---------- */
+.cf-teclas { display: grid; gap: 2px; }
+.cf-tecla-linha { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; min-height: 42px; padding: 3px 0; border-bottom: 1px solid var(--divisoria); }
+.cf-tecla-linha:last-child { border-bottom: 0; }
+.cf-tecla-nome { display: grid; gap: 1px; font-size: 13.5px; font-weight: 600; }
+.cf-tecla-nome small { font-weight: 400; font-size: 13px; color: var(--texto-3); }
+.cf-tecla-nome .cf-erro { color: var(--perigo); }
+.cf-tecla { min-width: 128px; justify-content: center; font-family: var(--fonte-mono, ui-monospace, Consolas, monospace); font-size: 13px; }
+.cf-tecla.gravando { border-color: var(--acento); box-shadow: 0 0 0 1px var(--acento); background: var(--acento-suave); }
+.cf-linha { grid-template-columns: 150px 1fr 44px; }
+.cf-linha .entrada, .cf-linha .ap-select { height: 34px; padding: 0 10px; border-radius: var(--raio); border: 1px solid var(--borda); background: var(--fundo); font-size: 13.5px; min-width: 0; }
+.cf-num { width: 96px; }
+
+/* ---------- Configurações: regras do organizador de downloads ---------- */
+.cf-regras { display: grid; gap: 6px; }
+.cf-regra { display: grid; grid-template-columns: 130px 1fr 32px; gap: 6px; align-items: center; }
+.cf-regra .entrada { height: 32px; padding: 0 9px; border-radius: var(--raio); border: 1px solid var(--borda); background: var(--fundo); font-size: 13.5px; min-width: 0; }
+.cf-ia .entrada { font-family: ui-monospace, Consolas, monospace; }
+
+/* ---------- Histórico ---------- */
+.hi-filtros { display: flex; flex-wrap: wrap; gap: 5px; padding: 10px 14px 4px; }
+.hi-filtros button { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 0 9px; border-radius: 999px; border: 1px solid var(--borda); background: var(--fundo); color: var(--texto-2); font-size: 13px; font-weight: 600; }
+.hi-filtros button .ic { width: 15px; height: 15px; }
+.hi-filtros button:hover { border-color: color-mix(in srgb, var(--acento) 55%, var(--borda)); color: var(--texto); }
+.hi-filtros button[aria-checked="true"] { border-color: var(--acento); background: var(--acento-suave); color: var(--texto); }
+.hi-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.hi-dia { margin: 12px 2px 2px; color: var(--texto-3); font-size: 13px; font-weight: 600; }
+.hi-dia:first-child { margin-top: 4px; }
+.hi-item { display: grid; grid-template-columns: 34px 1fr auto; gap: 10px; align-items: center; padding: 9px 10px; border: 1px solid var(--borda); border-radius: var(--raio-cartao); background: var(--superficie); }
+.hi-item.clicavel { cursor: pointer; }
+.hi-item.clicavel:hover { border-color: color-mix(in srgb, var(--acento) 55%, var(--borda)); }
+.hi-ic { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--fundo); color: var(--acento); }
+.hi-ic .ic { width: 17px; height: 17px; }
+.hi-txt { display: grid; gap: 1px; min-width: 0; font-size: 13.5px; }
+.hi-txt strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hi-txt > span { color: var(--texto-2); overflow-wrap: anywhere; }
+.hi-txt small { font-size: 13px; }
+.hi-acoes { display: flex; gap: 4px; align-items: center; }
+
+/* ---------- Chat ---------- */
+.v-chat { padding: 0; }
+.ch-msgs { flex: 1; overflow: auto; padding: 14px 14px 8px; display: flex; flex-direction: column; gap: 10px; }
+.ch-msg { max-width: 86%; display: grid; gap: 8px; }
+.ch-msg p { margin: 0; padding: 9px 13px; border-radius: 16px; font-size: 14px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ch-msg.eu { align-self: flex-end; justify-items: end; }
+.ch-msg.eu p { background: var(--acento); color: var(--fundo); border-bottom-right-radius: 5px; }
+.ch-msg.hub { align-self: flex-start; }
+.ch-msg.hub p { background: var(--superficie); border: 1px solid var(--borda); border-bottom-left-radius: 5px; }
+.ch-msg.pensando p { color: var(--texto-3); }
+.ch-msg.pensando p::after { content: ''; display: inline-block; width: 1em; text-align: left; animation: ch-pontos 1.2s steps(4) infinite; }
+@keyframes ch-pontos { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
+.ch-msg .ch-anexo { border-style: solid; }
+.ch-acoes { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--borda); border-radius: var(--raio-cartao); background: var(--superficie); min-width: 320px; }
+.ch-acao { display: grid; grid-template-columns: 18px 28px 1fr auto; gap: 9px; align-items: center; padding: 5px 2px; border-bottom: 1px solid var(--divisoria); cursor: pointer; }
+.ch-acao:last-of-type { border-bottom: 0; }
+.ch-acao input[type=checkbox] { accent-color: var(--acento); width: 16px; height: 16px; margin: 0; }
+.ch-acao-ic { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--fundo); color: var(--acento); }
+.ch-acao-ic .ic { width: 15px; height: 15px; }
+.ch-acao-txt { display: grid; gap: 1px; min-width: 0; font-size: 13.5px; }
+.ch-acao-txt small { color: var(--texto-3); font-size: 13px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ch-quando { font-size: 13px; white-space: nowrap; }
+.ch-hora { height: 30px; padding: 0 6px; border-radius: var(--raio); border: 1px solid var(--borda); background: var(--fundo); font-size: 13.5px; color: var(--texto); color-scheme: dark light; }
+.ch-acoes .int-botoes { margin-top: 4px; }
+.ch-acoes > .nota { margin: 2px 0 0; font-size: 13px; }
+.ch-vazio { margin: auto; max-width: 420px; display: grid; gap: 8px; justify-items: center; text-align: center; padding: 20px 8px; }
+.ch-vazio strong { font-size: 16px; }
+.ch-vazio .nota { margin: 0; font-size: 13.5px; line-height: 1.5; }
+.ch-sugestoes { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 6px; }
+.ch-form { display: flex; align-items: flex-end; gap: 6px; padding: 8px 10px 10px; border-top: 1px solid var(--divisoria); }
+.ch-form textarea { flex: 1; min-width: 0; min-height: 38px; overflow-y: hidden; max-height: 140px; padding: 9px 12px; border-radius: var(--raio); border: 1px solid var(--borda); background: var(--fundo); font: inherit; font-size: 14px; line-height: 1.4; resize: none; color: var(--texto); }
+.ch-form textarea:focus { outline: none; border-color: var(--acento); }
+.ch-form .btn-icone { height: 38px; width: 38px; }
+.ch-enviar { height: 38px; width: 42px; padding: 0; justify-content: center; }
+.ch-form > .ch-anexo { align-self: center; border-style: solid; max-width: 200px; }
+.ch-form > .ch-anexo .btn-icone { width: 22px; height: 22px; margin-right: -6px; }
+.v-chat .soltar { inset: 0; }
+
+/* ---------- Início: rotinas e lembretes com detalhes ---------- */
+.lista-casa li.rotina .quando { color: var(--acento); }
+.lista-casa .lemb-det { display: block; color: var(--texto-3); font-size: 13px; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lista-casa .ag-rotina .txt { color: var(--texto-2); }
+
+/* ---------- rosto vivo: olhar e expressões (rosto-vivo.js põe --ox/--oy e as classes exp-*) ---------- */
+.rosto .olhar { transform: translate(var(--ox, 0px), var(--oy, 0px)); transition: transform .14s ease-out; }
+.rosto .olhos { transform-origin: 32px 31px; transition: transform .18s ease-out, opacity .12s; }
+/* camadas de expressão ficam ocultas em todo rosto desenhado (bolha, Aparência, miniaturas) */
+.olhos-feliz, .boca-o, .boca-feliz { opacity: 0; transition: opacity .12s; }
+.rosto .boca { transition: opacity .12s; }
+.rosto.exp-atento .olhos { transform: scale(1.12); }
+.rosto.exp-feliz .olhos { opacity: 0; }
+.rosto.exp-feliz .olhos-feliz { opacity: 1; }
+.rosto.exp-feliz .boca:not(:empty) { opacity: 0; }
+.rosto.exp-feliz .boca-feliz { opacity: 1; }
+.rosto.exp-aperta .olhos { transform: scale(1.1, .45); }
+.rosto.exp-surpreso .olhos { transform: scale(1.28); }
+.rosto.exp-surpreso .boca { opacity: 0; }
+.rosto.exp-surpreso .boca-o { opacity: 1; }
+.rosto.exp-sono .olhos { transform: scale(1, .3) translateY(3px); }
+.rosto.exp-sono .pisca { animation: none; }
+.rosto.px .olhar, .rosto.px .olhos { transition: none; }
+.bolha.pula .rosto { animation: rosto-pula .62s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes rosto-pula { 0% { translate: 0 0; } 35% { translate: 0 -7px; } 70% { translate: 0 1px; } 100% { translate: 0 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .rosto .olhar { transform: none; }
+  .rosto .olhar, .rosto .olhos { transition: none; }
+}

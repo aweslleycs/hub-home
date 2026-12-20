@@ -11,7 +11,7 @@ const { LogicalSize, PhysicalPosition } = TAURI?.dpi || {};
 
 const BOLHA = 80;
 const TOPO = 52;
-const TAMANHOS = { inicio: [600, 680], atalhos: [600, 540] };
+const TAMANHOS = { inicio: [600, 680], atalhos: [600, 540], chat: [600, 660] };
 // abas de sites (dá para ligar, desligar e adicionar outras em Aparência)
 const SITES_PADRAO = [
   { id: 'whatsapp', nome: 'WhatsApp', app: 'whatsapp://', url: 'https://web.whatsapp.com/', icone: 'chat', w: 1060, h: 760, ativo: true, notificar: true },
@@ -49,7 +49,7 @@ async function lerApps() {
   const lista = [...new Set([...SITES_PADRAO, ...(dados.sites || [])].map((x) => esquema(x.app)).filter(Boolean))];
   estado.apps = new Set(await invoke('protocolos', { lista }).catch(() => []));
   renderAbas();
-  if (!$('#v-aparencia').hidden) renderSites();
+  if (!$('#v-config').hidden) renderSites();
 }
 const tamanhoDe = (aba) => TAMANHOS[aba] || (siteDe(aba) ? [siteDe(aba).w || 1060, siteDe(aba).h || 760] : TAMANHOS.atalhos);
 const CDN_CAPA = (appid) => `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${appid}/library_600x900.jpg`;
@@ -189,7 +189,8 @@ function ligarBolha() {
     salvarT = setTimeout(() => { dados.bolha = { x: payload.x, y: payload.y }; gravar(); }, 400);
   });
   W.onFocusChanged(({ payload: focado }) => {
-    if (focado || estado.modo !== 'painel' || estado.fixo || estado.segurar || !['atalhos', 'inicio'].includes(estado.aba) || estado.vista === 'aparencia') return;
+    // sites e páginas de ajuste (Aparência, Configurações, Histórico) não recolhem ao perder o foco
+    if (focado || estado.modo !== 'painel' || estado.fixo || estado.segurar || !['atalhos', 'inicio', 'chat'].includes(estado.aba) || PAGINAS.includes(estado.vista)) return;
     setTimeout(async () => { if (!(await W.isFocused?.().catch(() => false)) && !estado.segurar) recolher(); }, 120);
   });
 }
@@ -227,6 +228,12 @@ async function mostrarAba(aba, inicial = false) {
   $('#b-recarregar').hidden = !site;
   if (estado.modo === 'painel' && mudou && !inicial) await dimensionar();
   if (aba !== 'inicio') { window.Inicio?.sair(); window.Monitor?.sair(); }
+  if (aba === 'chat') {
+    if (NO_APP) invoke('web_esconder');
+    mostrarVista('chat');
+    window.Chat?.mostrar();
+    return;
+  }
   if (aba === 'inicio') {
     if (NO_APP) invoke('web_esconder');
     mostrarVista('casa');
@@ -263,7 +270,7 @@ function renderAbas() {
     b.classList.toggle('ativa', on);
     b.setAttribute('aria-selected', on);
   }
-  if (!['inicio', 'atalhos'].includes(estado.aba) && (!siteDe(estado.aba)?.ativo || usaApp(siteDe(estado.aba)))) estado.aba = 'inicio';
+  if (!['inicio', 'atalhos', 'chat'].includes(estado.aba) && (!siteDe(estado.aba)?.ativo || usaApp(siteDe(estado.aba)))) estado.aba = 'inicio';
   ajustarTopo();
 }
 // sem espaço para todos os ícones, o nome some (o rostinho fica) e a faixa de sites passa a rolar
@@ -275,12 +282,37 @@ function ajustarTopo() {
 new ResizeObserver(() => ajustarTopo()).observe($('.topo'));
 $('#abas-sites').addEventListener('wheel', (e) => { const s = e.currentTarget; if (s.scrollWidth > s.clientWidth) { s.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
 
-const VISTAS = { casa: '#v-casa', inicio: '#v-inicio', categoria: '#v-categoria', importar: '#v-importar', aparencia: '#v-aparencia', web: '#v-web' };
+const VISTAS = {
+  casa: '#v-casa', inicio: '#v-inicio', categoria: '#v-categoria', importar: '#v-importar', chat: '#v-chat', web: '#v-web',
+  aparencia: '#v-aparencia', config: '#v-config', historico: '#v-historico',
+};
 function mostrarVista(v) {
   for (const [k, s] of Object.entries(VISTAS)) $(s).hidden = k !== v;
   if (v !== 'web' && v !== 'casa') estado.vista = v;
   if (v === 'inicio') renderInicio();
 }
+
+// ---------- páginas de ajuste: Aparência, Configurações e Histórico (abrem por cima da aba atual) ----------
+const PAGINAS = ['aparencia', 'config', 'historico'];
+async function abrirPagina(v) {
+  if (estado.modo === 'bolha') await abrirPainel();
+  // sobre um site, a página web (que fica por cima de tudo) sai antes
+  if (!['atalhos', 'inicio', 'chat'].includes(estado.aba)) await mostrarAba('atalhos');
+  window.Inicio?.sair();
+  window.Monitor?.sair();
+  mostrarVista(v);
+  ({ aparencia: renderAparencia, config: () => window.Config?.render(), historico: () => window.Historico?.render() })[v]?.();
+  $(VISTAS[v]).scrollTop = 0;
+}
+function voltarPagina() {
+  if (estado.aba === 'inicio' || estado.aba === 'chat') { estado.vista = 'inicio'; mostrarAba(estado.aba, true); }
+  else mostrarVista('inicio');
+}
+
+// ---------- ações dos botões do balão: cada módulo registra as suas, o balão manda { evento, dados } ----------
+const ACOES_BALAO = {};
+function registrarAcao(nome, fn) { ACOES_BALAO[nome] = fn; }
+if (NO_APP) TAURI.event.listen('hub-acao', ({ payload }) => ACOES_BALAO[payload?.evento]?.(payload.dados));
 function comTransicao(fn) {
   if (document.startViewTransition && !reduzido()) document.startViewTransition(fn);
   else fn();
@@ -598,8 +630,11 @@ function temaBalao() {
 const simboloDe = (id) => { const s = document.getElementById(`i-${id}`); return s ? { viewBox: s.getAttribute('viewBox'), html: s.innerHTML } : null; };
 let avisosPendentes = [];
 async function mostrarBalao(n) {
+  if (!n.registrado) { window.Historico?.doBalao(n); n.registrado = true; }
+  window.RostoVivo?.pular();
   const ok = await invoke('balao_mostrar', { aviso: { ...n, tema: temaBalao() } }).catch(() => true);
-  if (!ok) avisosPendentes.push(n); // tela cheia (jogo, apresentação): mostra quando liberar
+  // tela cheia (jogo, apresentação): mostra quando liberar; aviso feito para o jogo já perdeu o sentido depois
+  if (!ok && !n.durante_jogo) avisosPendentes.push(n);
 }
 function soltarPendentes() { if (avisosPendentes.length) { const p = avisosPendentes; avisosPendentes = []; p.forEach(mostrarBalao); } }
 setInterval(soltarPendentes, 20_000);
@@ -650,7 +685,7 @@ function ligarNotificacoes() {
   TAURI.event.listen('hub-abrir-site', async ({ payload }) => {
     if (payload.id) invoke('notificacao_clicada', { id: payload.id }).catch(() => {});
     if (estado.modo === 'bolha') await abrirPainel();
-    if (payload.site === 'atualizacao') return window.Ajustes?.abrirNaAparencia();
+    if (payload.site === 'atualizacao') return window.Config?.abrirEm('recursos');
     mostrarAba(payload.site === 'hub' ? 'inicio' : payload.site);
   });
   TAURI.event.listen('hub-silenciar', () => {
@@ -853,15 +888,19 @@ async function adicionarArquivo() {
 // ---------- arrastar e soltar (na bolinha ou no painel) ----------
 function ligarSoltar() {
   if (!NO_APP) return;
-  const limpar = () => { $('#bolha').classList.remove('alvo'); $('#soltar').hidden = true; };
+  const limpar = () => { $('#bolha').classList.remove('alvo'); $('#soltar').hidden = true; $('#ch-soltar').hidden = true; };
+  const noChat = () => estado.modo === 'painel' && estado.aba === 'chat' && estado.vista === 'chat';
   TAURI.webview.getCurrentWebview().onDragDropEvent(async ({ payload }) => {
     if (payload.type === 'enter' || payload.type === 'over') {
       if (estado.modo === 'bolha') $('#bolha').classList.add('alvo');
+      else if (noChat()) $('#ch-soltar').hidden = false;
       else if (estado.aba === 'atalhos') $('#soltar').hidden = false;
       return;
     }
     limpar();
     if (payload.type !== 'drop' || !payload.paths?.length) return;
+    // arquivo solto no chat vai para o assistente ler (PDF ou texto)
+    if (noChat()) return window.Chat?.soltar(payload.paths);
     const itens = await invoke('descrever', { caminhos: payload.paths }).catch(() => []);
     if (!itens.length) return;
     const naCategoria = estado.modo === 'painel' && estado.aba === 'atalhos' && estado.vista === 'categoria' ? estado.cat : null;
@@ -882,7 +921,7 @@ function ligarTeclado() {
       if (estado.modo !== 'painel') return;
       if (estado.aba === 'atalhos' && estado.vista === 'categoria') return comTransicao(() => mostrarVista('inicio'));
       if (estado.aba === 'atalhos' && estado.vista === 'importar') return voltarImportar();
-      if (estado.vista === 'aparencia') return voltarAparencia();
+      if (PAGINAS.includes(estado.vista)) return voltarPagina();
       return recolher();
     }
     if (estado.modo !== 'painel' || estado.aba !== 'atalhos') return;
@@ -1072,13 +1111,14 @@ function svgRosto(r, cor) {
     quadrados: `<rect class="pisca" x="21.5" y="28" width="6" height="6" fill="${o}"/><rect class="pisca" x="36.5" y="28" width="6" height="6" fill="${o}"/>`,
     sonolentos: `<path class="pisca" d="M20.5 30h9a4.5 3.6 0 0 1-9 0z" fill="${o}"/><path class="pisca" d="M34.5 30h9a4.5 3.6 0 0 1-9 0z" fill="${o}"/>`,
   };
-  P.push(olhos[r.olhos] || olhos.barras);
+  // .olhar segue o cursor (rosto-vivo.js); .olhos troca de forma com a expressão (feliz, sono, surpreso)
+  P.push(`<g class="olhar"><g class="olhos">${olhos[r.olhos] || olhos.barras}</g><g class="olhos-feliz">${olhos.felizes}</g></g>`);
   const bocas = {
     sorriso: `<path d="M27 39.5q5 4.2 10 0" fill="none" stroke="${o}" stroke-width="1.8" stroke-linecap="round"/>`,
     reta: `<path d="M28.5 40.5h7" stroke="${o}" stroke-width="1.8" stroke-linecap="round"/>`,
     o: `<circle cx="32" cy="40.6" r="1.9" fill="none" stroke="${o}" stroke-width="1.5"/>`,
   };
-  P.push(bocas[r.boca] || '');
+  P.push(`<g class="boca">${bocas[r.boca] || ''}</g><g class="boca-o">${bocas.o}</g><g class="boca-feliz">${bocas.sorriso}</g>`);
   const a2 = cor.anel2, a1 = cor.anel;
   const acessorios = {
     telhado: `<path d="M24.5 22.5 32 16.8l7.5 5.7" fill="none" stroke="${o}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/>`,
@@ -1102,15 +1142,23 @@ function svgRostoPixel(r, cor) {
     if (d < 6.3) pt(x, y, cor.vidro); else if (d < 7.7) pt(x, y, cor.anel);
   }
   const o = cor.olho;
-  ({
+  // olhos e boca em grupos próprios, como no rosto vetorial (o olhar anda de pixel em pixel)
+  const grupo = (cls, desenhar) => { px.push(`<g class="${cls}">`); desenhar(); px.push('</g>'); };
+  px.push('<g class="olhar">');
+  grupo('olhos', () => ({
     barras: () => { bloco(4, 7, 3, 2, o, 'pisca'); bloco(9, 7, 3, 2, o, 'pisca'); },
     pontos: () => { bloco(5, 7, 2, 2, o, 'pisca'); bloco(9, 7, 2, 2, o, 'pisca'); },
     felizes: () => { pt(4, 8, o); pt(5, 7, o); pt(6, 8, o); pt(9, 8, o); pt(10, 7, o); pt(11, 8, o); },
     visor: () => bloco(4, 7, 8, 2, o, 'pisca'),
     quadrados: () => { bloco(4, 6, 3, 3, o, 'pisca'); bloco(9, 6, 3, 3, o, 'pisca'); },
     sonolentos: () => { bloco(4, 8, 3, 1, o, 'pisca'); bloco(9, 8, 3, 1, o, 'pisca'); },
-  }[r.olhos] || (() => {}))();
-  ({ sorriso: () => { pt(6, 11, o); pt(7, 12, o); pt(8, 12, o); pt(9, 11, o); }, reta: () => bloco(6, 11, 4, 1, o), o: () => bloco(7, 11, 2, 2, o) }[r.boca] || (() => {}))();
+  }[r.olhos] || (() => {}))());
+  grupo('olhos-feliz', () => { pt(4, 8, o); pt(5, 7, o); pt(6, 8, o); pt(9, 8, o); pt(10, 7, o); pt(11, 8, o); });
+  px.push('</g>');
+  const bocas = { sorriso: () => { pt(6, 11, o); pt(7, 12, o); pt(8, 12, o); pt(9, 11, o); }, reta: () => bloco(6, 11, 4, 1, o), o: () => bloco(7, 11, 2, 2, o) };
+  grupo('boca', bocas[r.boca] || (() => {}));
+  grupo('boca-o', bocas.o);
+  grupo('boca-feliz', bocas.sorriso);
   ({
     telhado: () => { pt(6, 4, o); pt(7, 3, o); pt(8, 3, o); pt(9, 4, o); },
     antena: () => { pt(7, 0, cor.anel2); pt(8, 0, cor.anel2); },
@@ -1129,6 +1177,7 @@ function desenharRostos() {
     svg.classList.toggle('sem-respirar', !anim.respirar);
   };
   for (const sel of ['#rosto', '#ap-rosto']) { const s = $(sel); s.innerHTML = svgRosto(t.rosto, cor); marcar(s); }
+  $('#rosto').classList.toggle('px', t.rosto.moldura === 'pixel');
   $('#mini-rosto').innerHTML = svgRosto(t.rosto, cor);
 }
 
@@ -1160,7 +1209,6 @@ function aplicarAparencia() {
 }
 
 function renderAparencia() {
-  window.Ajustes?.render();
   const a = dados.aparencia, t = temaEfetivo(), cor = coresRosto(t);
   $('#ap-modo').replaceChildren(...Object.entries(MODOS).map(([k, [nome, ic]]) => {
     const b = el('button', { type: 'button', role: 'radio', 'aria-checked': String((a.modo || 'tema') === k), title: k === 'sistema' ? 'Segue o modo claro/escuro do Windows' : k === 'tema' ? 'Cada tema com as cores dele' : nome }, icone(ic), nome);
@@ -1210,11 +1258,6 @@ function renderAparencia() {
   $('#ap-raio').value = t.raio;
   $('#ap-raio-v').textContent = `${t.raio}px`;
   $('#ap-fonte').value = t.fonte;
-}
-
-function voltarAparencia() {
-  if (estado.aba === 'inicio') { estado.vista = 'inicio'; mostrarAba('inicio', true); }
-  else mostrarVista('inicio');
 }
 
 // lista de abas de sites na Aparência
@@ -1281,15 +1324,10 @@ function ligarAparencia() {
   $('#ap-raio').addEventListener('input', (e) => ajustar('raio', +e.target.value));
   $('#ap-fonte').addEventListener('change', (e) => ajustar('fonte', e.target.value));
   $('#b-ap-limpar').onclick = () => { dados.aparencia.custom = {}; aplicarAparencia(); gravar(); renderAparencia(); };
-  $('#b-ap-voltar').onclick = voltarAparencia;
-  $('#b-aparencia').onclick = async () => {
-    if (!['atalhos', 'inicio'].includes(estado.aba)) await mostrarAba('atalhos');
-    window.Inicio?.sair();
-    window.Monitor?.sair();
-    mostrarVista('aparencia');
-    renderAparencia();
-    renderSites();
-  };
+  $('#b-ap-voltar').onclick = voltarPagina;
+  $('#b-aparencia').onclick = () => abrirPagina('aparencia');
+  $('#b-config').onclick = () => abrirPagina('config');
+  $('#b-historico').onclick = () => abrirPagina('historico');
   $('#f-site').addEventListener('submit', (e) => {
     e.preventDefault();
     let url = $('#site-url').value.trim(), nome = $('#site-nome').value.trim();
@@ -1338,7 +1376,10 @@ async function iniciar() {
   window.Inicio?.iniciar();
   window.Paleta?.iniciar();
   window.Monitor?.iniciar();
-  window.Ajustes?.iniciar();
+  window.Config?.iniciar();
+  window.Historico?.iniciar();
+  window.Chat?.iniciar();
+  window.RostoVivo?.iniciar();
   $('#b-fechar').onclick = recolher;
   $('#b-fixar').onclick = () => { estado.fixo = !estado.fixo; $('#b-fixar').setAttribute('aria-pressed', estado.fixo); aviso(estado.fixo ? 'Fica aberto até você recolher' : 'Recolhe ao clicar fora'); };
   $('#b-recarregar').onclick = () => NO_APP && invoke('web_recarregar', { nome: estado.aba });
@@ -1353,7 +1394,10 @@ async function iniciar() {
   $('#imp-busca').addEventListener('input', filtrarImportar);
   document.addEventListener('pointerdown', (e) => { if (!$('#menu').contains(e.target)) fecharMenu(); }, true);
   document.addEventListener('contextmenu', (e) => { if (!e.target.closest('.item, .cartao')) e.preventDefault(); });
-  if (NO_APP) TAURI.event.listen('abrir-painel', () => abrirPainel());
+  if (NO_APP) {
+    TAURI.event.listen('abrir-painel', () => abrirPainel());
+    TAURI.event.listen('alternar-painel', () => (estado.modo === 'bolha' ? abrirPainel() : recolher()));
+  }
   await restaurarPosicao();
   if (!NO_APP && location.hash === '#painel') abrirPainel();
 }

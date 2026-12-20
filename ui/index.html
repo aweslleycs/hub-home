@@ -11,6 +11,14 @@
   <symbol id="i-voltar" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
   <symbol id="i-grade" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></symbol>
   <symbol id="i-chip" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx=".8"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></symbol>
+  <symbol id="i-engrenagem" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></symbol>
+  <symbol id="i-relogio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-clipe" viewBox="0 0 24 24"><path d="M15.5 7.5 9 14a2 2 0 0 0 2.8 2.8l7-7a4 4 0 0 0-5.6-5.6l-7.2 7.2a6 6 0 0 0 8.5 8.5L19 15.5"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></symbol>
+  <symbol id="i-sinal" viewBox="0 0 24 24"><path d="M5 19v-3M10 19v-6M15 19v-9M20 19V7"/></symbol>
+  <symbol id="i-termometro" viewBox="0 0 24 24"><path d="M10 13.5V5a2 2 0 0 1 4 0v8.5a4 4 0 1 1-4 0z"/><path d="M12 9v7"/></symbol>
+  <symbol id="i-teclado" viewBox="0 0 24 24"><rect x="3" y="6.5" width="18" height="11" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/></symbol>
+  <symbol id="i-desfazer" viewBox="0 0 24 24"><path d="M9 14 4.5 9.5 9 5"/><path d="M4.5 9.5H14a5.5 5.5 0 0 1 0 11h-3"/></symbol>
   <symbol id="i-fechar" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
   <symbol id="i-fixar" viewBox="0 0 24 24"><path d="M9 4h6l-1 6 3 3H7l3-3-1-6zM12 13v7"/></symbol>
   <symbol id="i-recarregar" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></symbol>
@@ -73,10 +81,13 @@
     <nav class="abas" role="tablist" aria-label="Seções">
       <button class="aba ativa" role="tab" aria-selected="true" data-aba="inicio">Início</button>
       <button class="aba" role="tab" aria-selected="false" data-aba="atalhos">Atalhos</button>
+      <button class="aba" role="tab" aria-selected="false" data-aba="chat">Chat</button>
       <span class="abas-sep" aria-hidden="true"></span>
       <span id="abas-sites" class="abas-sites"></span>
     </nav>
     <div class="acoes">
+      <button id="b-historico" class="btn-icone" aria-label="Histórico" title="Histórico: avisos, downloads organizados e lembretes"><svg class="ic"><use href="#i-relogio"/></svg></button>
+      <button id="b-config" class="btn-icone" aria-label="Configurações" title="Configurações: teclas, modo jogo, downloads, temperatura e assistente"><svg class="ic"><use href="#i-engrenagem"/></svg></button>
       <button id="b-aparencia" class="btn-icone" aria-label="Aparência" title="Aparência: temas e cores"><svg class="ic"><use href="#i-paleta"/></svg></button>
       <button id="b-recarregar" class="btn-icone" hidden aria-label="Recarregar" title="Recarregar a página"><svg class="ic"><use href="#i-recarregar"/></svg></button>
       <button id="b-fixar" class="btn-icone" aria-pressed="false" aria-label="Manter aberto" title="Manter aberto (não recolhe ao clicar fora)"><svg class="ic"><use href="#i-fixar"/></svg></button>
@@ -117,7 +128,7 @@
             <div id="pc-disco" class="pc-tile"><span class="pc-rot">Disco</span><strong>—</strong><span class="pc-sub"></span></div>
             <div id="pc-bat" class="pc-tile" hidden><span class="pc-rot">Bateria</span><strong>—</strong><span class="pc-sub"></span></div>
           </div>
-          <p id="pc-nota" class="msg-info pc-nota" hidden>Este PC não informa a temperatura da CPU ao Windows sem um driver. Com o <a href="#" id="pc-lhm">LibreHardwareMonitor</a> aberto, ela aparece aqui. <button type="button" id="pc-nota-fechar" class="btn-link">Entendi</button></p>
+          <p id="pc-nota" class="msg-info pc-nota" hidden>Este PC não passa a temperatura da CPU para o Windows sem um driver. <button type="button" id="pc-liberar" class="btn-link">Liberar temperatura</button> (o Windows pede permissão de administrador uma vez) · <button type="button" id="pc-nota-fechar" class="btn-link">Agora não</button></p>
         </section>
 
         <section id="c-acoes-bloco" class="bloco" hidden>
@@ -256,31 +267,89 @@
         <div class="ap-sec">Temas prontos <span class="nota">trocam o rosto e o painel juntos</span></div>
         <div id="ap-temas" class="ap-temas" role="radiogroup" aria-label="Tema"></div>
 
+        <div class="ap-sec">Cores do painel <span class="nota" id="ap-base"></span></div>
+        <div class="ap-ajustes">
+          <div class="ap-linha"><span>Destaque</span><div></div><input type="color" id="ap-acento" aria-label="Cor de destaque"></div>
+          <div class="ap-linha"><span>Segunda cor</span><div></div><input type="color" id="ap-acento2" aria-label="Segunda cor"></div>
+          <div class="ap-linha"><span>Fundo</span><div></div><input type="color" id="ap-fundo" aria-label="Cor de fundo"></div>
+          <div class="ap-linha"><span>Texto</span><div></div><input type="color" id="ap-texto" aria-label="Cor do texto"></div>
+          <div class="ap-linha"><span>Cantos</span><input type="range" id="ap-raio" min="0" max="24" step="1" aria-label="Arredondamento dos cantos"><output id="ap-raio-v" class="num"></output></div>
+          <div class="ap-linha"><span>Fonte</span><select id="ap-fonte" class="ap-select" aria-label="Fonte"></select><span></span></div>
+        </div>
+        <button id="b-ap-limpar" class="btn">Voltar ao tema original</button>
+      </div>
+    </div>
+
+    <!-- Configurações: teclas, modo jogo, ping, downloads, temperatura, assistente, notificações, recursos e abas -->
+    <div id="v-config" class="vista v-aparencia" hidden>
+      <div class="cat-topo">
+        <button id="b-cf-voltar" class="btn-icone" aria-label="Voltar"><svg class="ic"><use href="#i-voltar"/></svg></button>
+        <h2 class="cat-nome">Configurações</h2>
+      </div>
+      <div class="ap-rolagem">
+        <div class="ap-sec" id="cf-sec-teclas">Teclas de atalho <span class="nota">funcionam em qualquer lugar do Windows</span></div>
+        <div class="ap-ajustes">
+          <div id="cf-teclas" class="cf-teclas"></div>
+          <p class="msg-info nota">Clique na combinação e aperte as teclas novas (com Ctrl, Alt, Shift ou Win). Esc cancela, Backspace deixa sem tecla. Com o painel aberto, Ctrl + K também abre a paleta.</p>
+        </div>
+
+        <div class="ap-sec" id="cf-sec-jogo">Modo jogo</div>
+        <div class="ap-ajustes">
+          <label class="marcar marcar-2"><input type="checkbox" id="ap-jogo"><span>Perceber o jogo sozinho<span class="nota">com jogo ou app em tela cheia na frente, o Hub some, segura os avisos e economiza CPU e memória. Desligado, o modo só entra pela tecla de atalho</span></span></label>
+          <div class="ap-linha cf-linha"><span>Desempenho máximo</span>
+            <select id="ap-desempenho" class="ap-select" aria-label="Desempenho máximo ao jogar">
+              <option value="nunca">não mexer</option><option value="perguntar">perguntar ao começar</option><option value="sempre">ligar sempre</option>
+            </select></div>
+          <p class="msg-info nota">Plano "Alto desempenho" (ou o modo de energia "Melhor desempenho", no notebook). Volta ao de antes quando o jogo termina. "Perguntar" mostra um aviso discreto com o botão e a tecla de atalho.</p>
+          <div class="ap-linha ap-fechar"><span>Fechar ao jogar</span><div id="ap-fechar" class="h-chips"></div><button type="button" id="ap-fechar-add" class="btn"><svg class="ic"><use href="#i-mais"/></svg>Escolher</button></div>
+          <label class="marcar marcar-2"><input type="checkbox" id="ap-reabrir"><span>Reabrir esses programas quando o jogo terminar<span class="nota">eles fecham como no X, sem perder o que estava salvo</span></span></label>
+        </div>
+
+        <div class="ap-sec">Ping no jogo <span class="nota">mede a conexão com o servidor da partida</span></div>
+        <div class="ap-ajustes">
+          <label class="marcar marcar-2"><input type="checkbox" id="cf-ping"><span>Avisar se o ping subir<span class="nota">média do último minuto acima do limite ou perda de pacotes; no máximo um aviso a cada 10 minutos</span></span></label>
+          <div class="ap-linha cf-linha"><span>Limite</span><input id="cf-ping-limite" class="entrada cf-num" type="number" min="20" max="400" step="5" aria-label="Limite de ping em milissegundos"><span class="nota">ms</span></div>
+          <div class="ap-linha cf-linha"><span>Servidor de referência</span><input id="cf-ping-alvo" class="entrada" placeholder="opcional, para jogos que só usam UDP (IP ou nome)" autocomplete="off" spellcheck="false" aria-label="Servidor de referência"><span></span></div>
+          <p id="cf-exitlag" class="msg-info nota"></p>
+        </div>
+
+        <div class="ap-sec" id="cf-sec-downloads">Downloads <span class="nota">separa os arquivos soltos por tipo</span></div>
+        <div class="ap-ajustes">
+          <label class="marcar marcar-2"><input type="checkbox" id="cf-dl-auto"><span>Organizar sozinho<span class="nota">confere a pasta a cada meio minuto; arquivos ainda baixando ou mexidos no último minuto ficam onde estão. Tudo vai para o Histórico, de onde dá para desfazer</span></span></label>
+          <div id="cf-dl-regras" class="cf-regras"></div>
+          <div class="int-botoes"><button type="button" id="cf-dl-agora" class="btn btn-primario"><svg class="ic"><use href="#i-download"/></svg>Organizar agora</button><button type="button" id="cf-dl-pasta" class="btn">Abrir a pasta</button><button type="button" id="cf-dl-padrao" class="btn btn-texto">Voltar às regras padrão</button></div>
+        </div>
+
+        <div class="ap-sec" id="cf-sec-temp">Temperatura da CPU</div>
+        <div class="ap-ajustes">
+          <p id="cf-temp-estado" class="msg-info"></p>
+          <div class="int-botoes"><button type="button" id="cf-temp-instalar" class="btn btn-primario"><svg class="ic"><use href="#i-termometro"/></svg>Liberar temperatura</button><button type="button" id="cf-temp-remover" class="btn btn-texto" hidden>Parar de ler</button></div>
+        </div>
+
+        <div class="ap-sec" id="cf-sec-ia">Assistente do chat</div>
+        <div class="ap-ajustes">
+          <p class="msg-info nota">Sem chave, o chat entende lembretes, rotinas e planos de dieta em PDF com texto. Com a chave da API do Claude, ele conversa livre e lê qualquer PDF, inclusive escaneado. A chave fica no Cofre de Credenciais do Windows, e o uso é cobrado pela Anthropic na sua conta (crie em console.anthropic.com → API Keys).</p>
+          <form id="cf-ia" class="linha-form cf-ia">
+            <input id="cf-ia-chave" class="entrada" type="password" placeholder="sk-ant-..." autocomplete="off" spellcheck="false" aria-label="Chave da API do Claude">
+            <button class="btn btn-primario">Salvar</button>
+            <button type="button" id="cf-ia-remover" class="btn btn-texto" hidden>Remover</button>
+          </form>
+          <p id="cf-ia-estado" class="nota"></p>
+        </div>
+
         <div class="ap-sec">Notificações <span class="nota">avisos dos sites num balão ao lado da bolinha</span></div>
         <div class="ap-ajustes">
           <label class="marcar marcar-2"><input type="checkbox" id="ap-silenciar"><span>Silenciar todas as notificações<span class="nota">sites e lembretes; nada aparece até você religar</span></span></label>
           <p class="msg-info nota">O sino de cada site, na lista abaixo, escolhe quem pode avisar. Sites com o sino ligado ficam abertos em segundo plano para receber as mensagens. Com jogo em tela cheia, os avisos esperam.</p>
         </div>
 
-        <div class="ap-sec" id="ap-sec-recursos">Recursos <span class="nota">ligue só o que quiser usar</span></div>
+        <div class="ap-sec" id="cf-sec-recursos">Recursos <span class="nota">ligue só o que quiser usar</span></div>
         <div class="ap-ajustes">
-          <div class="ap-linha"><span>Paleta de comandos</span>
-            <select id="ap-paleta" class="ap-select" aria-label="Tecla da paleta de comandos">
-              <option value="">desligada</option><option value="Alt+Space">Alt + Espaço</option><option value="Ctrl+Alt+Space">Ctrl + Alt + Espaço</option><option value="Ctrl+Shift+Space">Ctrl + Shift + Espaço</option><option value="Super+Shift+Space">Win + Shift + Espaço</option>
-            </select></div>
-          <p class="msg-info nota">De qualquer lugar do Windows: busca em atalhos, programas, abas, notas e ações. No painel aberto, Ctrl + K.</p>
+          <label class="marcar marcar-2"><input type="checkbox" id="ap-rosto-vivo"><span>Rosto vivo<span class="nota">a bolinha acompanha o mouse com os olhos e reage quando você chega perto, clica ou arrasta</span></span></label>
           <label class="marcar marcar-2"><input type="checkbox" id="ap-monitor"><span>Monitor do PC no Início<span class="nota">CPU, GPU, memória, disco, temperaturas e bateria (notebook)</span></span></label>
           <label class="marcar marcar-2"><input type="checkbox" id="ap-calor"><span>Avisar se esquentar demais<span class="nota">CPU a 90 °C ou GPU a 85 °C, no máximo um aviso a cada 10 minutos</span></span></label>
           <label class="marcar marcar-2"><input type="checkbox" id="ap-atualizar"><span>Avisar quando houver versão nova<span class="nota" id="ap-versao"></span></span></label>
           <div class="int-botoes"><button type="button" id="ap-procurar" class="btn">Procurar atualização</button><button type="button" id="ap-instalar" class="btn btn-primario" hidden></button></div>
-        </div>
-
-        <div class="ap-sec">Modo jogo <span class="nota">com jogo ou app em tela cheia na frente</span></div>
-        <div class="ap-ajustes">
-          <label class="marcar marcar-2"><input type="checkbox" id="ap-jogo"><span>Sair do caminho durante o jogo<span class="nota">esconde a bolinha, segura os avisos e economiza CPU e memória</span></span></label>
-          <label class="marcar marcar-2"><input type="checkbox" id="ap-desempenho"><span>Desempenho máximo enquanto joga<span class="nota">plano "Alto desempenho" (ou o modo de energia "Melhor desempenho", no notebook); volta ao de antes depois</span></span></label>
-          <div class="ap-linha ap-fechar"><span>Fechar ao jogar</span><div id="ap-fechar" class="h-chips"></div><button type="button" id="ap-fechar-add" class="btn"><svg class="ic"><use href="#i-mais"/></svg>Escolher</button></div>
-          <label class="marcar marcar-2"><input type="checkbox" id="ap-reabrir"><span>Reabrir esses programas quando o jogo terminar<span class="nota">eles fecham como no X, sem perder o que estava salvo</span></span></label>
         </div>
 
         <div class="ap-sec">Abas de sites <span class="nota">abrem dentro do Hub e o login fica salvo; com o app instalado, dá para o ícone abrir o app do PC</span></div>
@@ -293,17 +362,31 @@
           </form>
         </div>
 
-        <div class="ap-sec">Cores do painel <span class="nota" id="ap-base"></span></div>
-        <div class="ap-ajustes">
-          <div class="ap-linha"><span>Destaque</span><div></div><input type="color" id="ap-acento" aria-label="Cor de destaque"></div>
-          <div class="ap-linha"><span>Segunda cor</span><div></div><input type="color" id="ap-acento2" aria-label="Segunda cor"></div>
-          <div class="ap-linha"><span>Fundo</span><div></div><input type="color" id="ap-fundo" aria-label="Cor de fundo"></div>
-          <div class="ap-linha"><span>Texto</span><div></div><input type="color" id="ap-texto" aria-label="Cor do texto"></div>
-          <div class="ap-linha"><span>Cantos</span><input type="range" id="ap-raio" min="0" max="24" step="1" aria-label="Arredondamento dos cantos"><output id="ap-raio-v" class="num"></output></div>
-          <div class="ap-linha"><span>Fonte</span><select id="ap-fonte" class="ap-select" aria-label="Fonte"></select><span></span></div>
-        </div>
-        <button id="b-ap-limpar" class="btn">Voltar ao tema original</button>
       </div>
+    </div>
+
+    <!-- Histórico: avisos, downloads organizados, lembretes e ações do chat -->
+    <div id="v-historico" class="vista v-aparencia" hidden>
+      <div class="cat-topo">
+        <button id="b-hi-voltar" class="btn-icone" aria-label="Voltar"><svg class="ic"><use href="#i-voltar"/></svg></button>
+        <h2 class="cat-nome">Histórico</h2>
+        <button id="b-hi-limpar" class="btn btn-texto" style="margin-left:auto">Limpar</button>
+      </div>
+      <div id="hi-filtros" class="hi-filtros" role="radiogroup" aria-label="Filtrar o histórico"></div>
+      <div class="ap-rolagem"><ul id="hi-lista" class="hi-lista"></ul></div>
+    </div>
+
+    <!-- Chat: assistente que organiza lembretes, rotinas e agenda (lê PDF de dieta) -->
+    <div id="v-chat" class="vista v-chat" hidden>
+      <div id="ch-msgs" class="ch-msgs" aria-live="polite"></div>
+      <form id="ch-form" class="ch-form">
+        <button type="button" id="ch-anexar" class="btn-icone" title="Anexar PDF (plano de dieta, receita, lista...)" aria-label="Anexar PDF"><svg class="ic"><use href="#i-clipe"/></svg></button>
+        <input type="file" id="ch-arquivo" accept="application/pdf,.pdf,.txt" hidden>
+        <span id="ch-anexo" class="h-chip ch-anexo" hidden></span>
+        <textarea id="ch-txt" class="entrada" rows="1" placeholder="Ex.: me lembra de beber água a cada 2 horas" aria-label="Mensagem"></textarea>
+        <button class="btn btn-primario ch-enviar" aria-label="Enviar"><svg class="ic"><use href="#i-enviar"/></svg></button>
+      </form>
+      <div id="ch-soltar" class="soltar" hidden><svg class="ic"><use href="#i-clipe"/></svg><span>Solte o PDF para o Hub ler</span></div>
     </div>
 
     <!-- Abas com site: a página fica por cima desta área -->
@@ -318,6 +401,10 @@
 </section>
 
 <script src="recursos.js"></script>
+<script src="config.js"></script>
+<script src="historico.js"></script>
+<script src="chat.js"></script>
+<script src="rosto-vivo.js"></script>
 <script src="inicio.js"></script>
 <script src="app.js"></script>
 </body>

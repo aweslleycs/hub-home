@@ -1,6 +1,7 @@
 'use strict';
 // Hub Home: aba Início. Saudação, previsão do tempo (Open-Meteo, sem chave), o que está tocando, programas mais usados
-// (tempo de uso medido pelo app), lembretes e agenda com aviso do Windows, notas, e integrações
+// (tempo de uso medido pelo app), lembretes, rotinas (avisos que se repetem, criados também pelo chat) e agenda,
+// notas, e integrações
 // que cada pessoa conecta (Notion, webhook, Discord, Slack, Telegram, ntfy) para receber notas, avisos e ações.
 // Usa as funções globais do app.js ($, el, icone, invoke, dados, gravar, aviso...), chamadas só depois de ele carregar.
 
@@ -235,13 +236,79 @@ window.Inicio = (() => {
   function notificar(titulo, corpo) {
     if (dados.silenciar) return;
     if (!NO_APP) return aviso(`${titulo}: ${corpo}`);
-    mostrarBalao({ id: 0, site: 'hub', nome: 'Hub Home', titulo, corpo, simbolo: simboloDe('sino') });
+    mostrarBalao({ id: 0, site: 'hub', nome: 'Hub Home', titulo, corpo, tipo: 'lembrete', simbolo: simboloDe('sino') });
+  }
+
+  // ---------- rotinas: lembretes que se repetem ----------
+  // l.rotina = { hora: 'HH:MM', dias: [0..6] (vazio = todo dia) } ou { intervalo: minutos, de: 'HH:MM', ate: 'HH:MM' }
+  const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+  const minutos = (hhmm) => { const [h, m] = (hhmm || '0:0').split(':').map(Number); return h * 60 + (m || 0); };
+  const valeHoje = (r, d = new Date()) => !r.dias?.length || r.dias.includes(d.getDay());
+
+  /** "todo dia 07:30", "seg, qua, sex 18:00" ou "a cada 2 h (8h–22h)" */
+  function rotinaTexto(r) {
+    if (r.intervalo) {
+      const cada = r.intervalo % 60 ? `${r.intervalo} min` : `${r.intervalo / 60} h`;
+      return `a cada ${cada} (${r.de || '08:00'}–${r.ate || '22:00'})`;
+    }
+    const dias = !r.dias?.length || r.dias.length === 7 ? 'todo dia' : r.dias.slice().sort().map((d) => DIAS[d]).join(', ');
+    return `${dias} ${r.hora}`;
+  }
+
+  /** dispara a rotina se chegou a hora; atraso de mais de uma hora (PC desligado) só marca, sem avisar */
+  function vigiarRotina(l, agora) {
+    const r = l.rotina, hoje = dataLocal(agora), m = agora.getHours() * 60 + agora.getMinutes();
+    if (r.intervalo) {
+      const de = minutos(r.de || '08:00'), ate = minutos(r.ate || '22:00');
+      if (m < de || m > ate) return false;
+      const ultimo = l.ultimoT || 0;
+      if (agora.getTime() - ultimo < r.intervalo * 60_000) return false;
+      l.ultimoT = agora.getTime();
+      notificar(l.texto, l.detalhes || `Rotina · ${rotinaTexto(r)}`);
+      return true;
+    }
+    if (!valeHoje(r, agora) || l.ultimo === hoje || m < minutos(r.hora)) return false;
+    l.ultimo = hoje;
+    if (m - minutos(r.hora) <= 60) {
+      notificar(l.texto, l.detalhes || `Rotina · ${r.hora}`);
+      avisarIntegracoes(l.texto, l.detalhes || '');
+    }
+    return true;
+  }
+
+  /** ações vindas do chat: { tipo: 'lembrete' | 'rotina' | 'compromisso', texto, detalhes, hora, data, dias, intervalo_min } */
+  function criar(a) {
+    garantir();
+    if (a.tipo === 'compromisso') {
+      dados.agenda.push({ id: novoId(), titulo: a.texto, data: a.data || dataLocal(), hora: a.hora || null, avisado: false });
+    } else if (a.tipo === 'rotina') {
+      const rotina = a.intervalo_min ? { intervalo: a.intervalo_min, de: '08:00', ate: '22:00' } : { hora: a.hora || '08:00', dias: a.dias || [] };
+      // marca o dia de hoje como avisado se a hora já passou (a primeira vez é amanhã)
+      const agora = new Date();
+      const passou = !rotina.intervalo && minutos(rotina.hora) < agora.getHours() * 60 + agora.getMinutes();
+      dados.lembretes.push({ id: novoId(), texto: a.texto, detalhes: a.detalhes || '', rotina, feito: false, ultimo: passou ? dataLocal() : null, ultimoT: rotina.intervalo ? Date.now() : 0 });
+    } else {
+      const quando = a.data && a.hora ? new Date(`${a.data}T${a.hora}`) : a.hora ? new Date(`${dataLocal()}T${a.hora}`) : null;
+      dados.lembretes.push({ id: novoId(), texto: a.texto, detalhes: a.detalhes || '', quando: quando ? quando.toISOString() : null, feito: false, avisado: false });
+    }
+    gravar();
+    if (!$('#v-casa').hidden) { renderLembretes(); renderAgenda(); }
+  }
+
+  /** resumo das rotinas e lembretes de hoje, para o assistente saber o que já existe */
+  function resumo() {
+    garantir();
+    const rot = dados.lembretes.filter((l) => l.rotina && !l.feito).map((l) => `- rotina: ${l.texto} (${rotinaTexto(l.rotina)})`);
+    const lem = dados.lembretes.filter((l) => !l.rotina && !l.feito && l.quando).map((l) => `- lembrete: ${l.texto} (${quandoTexto(l.quando)})`);
+    const ag = dados.agenda.filter((a) => a.data >= dataLocal()).slice(0, 10).map((a) => `- compromisso: ${a.titulo} (${a.data}${a.hora ? ` ${a.hora}` : ''})`);
+    return [...rot, ...lem, ...ag].join('\n') || '(nada marcado)';
   }
 
   function vigiar() {
     const agora = Date.now();
     let mudou = false;
     for (const l of dados.lembretes || []) {
+      if (l.rotina) { if (!l.feito && vigiarRotina(l, new Date(agora))) mudou = true; continue; }
       if (l.quando && !l.feito && !l.avisado && new Date(l.quando).getTime() <= agora) {
         l.avisado = true; mudou = true;
         notificar('Lembrete', l.texto);
@@ -271,18 +338,23 @@ window.Inicio = (() => {
   };
   function renderLembretes() {
     const box = $('#c-lembretes');
-    const lista = [...dados.lembretes].sort((a, b) => (a.feito - b.feito) || ((a.quando || '9') < (b.quando || '9') ? -1 : 1));
-    const pendentes = lista.filter((l) => !l.feito).length;
+    // pendentes primeiro; rotinas pela hora do dia, lembretes pela data
+    const chave = (l) => (l.rotina ? `0${l.rotina.hora || '00:00'}` : `1${l.quando || '9'}`);
+    const lista = [...dados.lembretes].sort((a, b) => (a.feito - b.feito) || chave(a).localeCompare(chave(b)));
+    const pendentes = lista.filter((l) => !l.feito && !l.rotina).length;
     $('#c-n-lemb').textContent = pendentes ? `${pendentes} pendente${pendentes === 1 ? '' : 's'}` : '';
     if (!lista.length) return box.replaceChildren(el('li', { class: 'vazio-casa', style: 'display:block' }, 'Nada para lembrar. Com data e hora, o Hub te avisa no balão.'));
     box.replaceChildren(...lista.map((l) => {
-      const cb = el('input', { type: 'checkbox', checked: !!l.feito, 'aria-label': `Feito: ${l.texto}` });
+      // na rotina, a caixa pausa (não some: volta a avisar quando desmarcar)
+      const cb = el('input', { type: 'checkbox', checked: !!l.feito, 'aria-label': l.rotina ? `Pausar: ${l.texto}` : `Feito: ${l.texto}`, title: l.rotina ? 'Pausar esta rotina' : null });
       cb.onchange = () => { l.feito = cb.checked; gravar(); renderLembretes(); };
       const atrasado = l.quando && !l.feito && new Date(l.quando) < new Date();
       const tirar = el('button', { class: 'btn-icone', title: 'Apagar', 'aria-label': `Apagar ${l.texto}` }, icone('lixo'));
-      tirar.onclick = () => { dados.lembretes.splice(dados.lembretes.indexOf(l), 1); gravar(); renderLembretes(); };
-      return el('li', { class: l.feito ? 'feito' : null }, cb, el('span', { class: 'txt' }, l.texto),
-        el('span', { class: `quando${atrasado ? ' atrasado' : ''}` }, l.quando ? quandoTexto(l.quando) : ''), tirar);
+      tirar.onclick = () => { dados.lembretes.splice(dados.lembretes.indexOf(l), 1); gravar(); renderLembretes(); renderAgenda(); };
+      const quando = l.rotina ? rotinaTexto(l.rotina) : l.quando ? quandoTexto(l.quando) : '';
+      return el('li', { class: [l.feito ? 'feito' : '', l.rotina ? 'rotina' : ''].join(' ').trim() || null }, cb,
+        el('span', { class: 'txt' }, l.texto, l.detalhes ? el('small', { class: 'lemb-det' }, l.detalhes) : null),
+        el('span', { class: `quando${atrasado ? ' atrasado' : ''}` }, quando), tirar);
     }));
   }
 
@@ -307,8 +379,12 @@ window.Inicio = (() => {
     const antes = dados.agenda.length;
     dados.agenda = dados.agenda.filter((a) => a.data >= limite);
     if (dados.agenda.length !== antes) gravar();
-    const lista = dados.agenda.filter((a) => (diaSel ? a.data === diaSel : a.data >= hoje))
-      .sort((a, b) => (a.data + (a.hora || '99')).localeCompare(b.data + (b.hora || '99'))).slice(0, 20);
+    // rotinas de horário fixo entram no dia escolhido (ou hoje), marcadas como rotina
+    const dia = diaSel || hoje;
+    const rotinas = dados.lembretes.filter((l) => l.rotina?.hora && !l.feito && valeHoje(l.rotina, deData(dia)))
+      .map((l) => ({ data: dia, hora: l.rotina.hora, titulo: l.texto, rotina: true }));
+    const lista = [...dados.agenda.filter((a) => (diaSel ? a.data === diaSel : a.data >= hoje)), ...rotinas]
+      .sort((a, b) => (a.data + (a.hora || '99')).localeCompare(b.data + (b.hora || '99'))).slice(0, 24);
     const box = $('#c-agenda');
     if (!lista.length) return box.replaceChildren(el('li', { class: 'vazio-casa', style: 'display:block' }, diaSel ? 'Nada marcado nesse dia.' : 'Nenhum compromisso pela frente.'));
     const itens = [];
@@ -320,6 +396,10 @@ window.Inicio = (() => {
         const longo = d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
         const rot = a.data === hoje ? 'Hoje' : a.data === dataLocal(new Date(Date.now() + 86_400_000)) ? 'Amanhã' : longo[0].toUpperCase() + longo.slice(1);
         itens.push(el('li', { style: 'display:block;padding:0' }, el('span', { class: 'dia-tit' }, rot)));
+      }
+      if (a.rotina) {
+        itens.push(el('li', { class: 'ag ag-rotina', title: 'Rotina: muda em Lembretes' }, el('span', { class: 'hora' }, a.hora), el('span', { class: 'txt' }, a.titulo), el('span', { class: 'nota' }, 'rotina'), el('span')));
+        continue;
       }
       const tirar = el('button', { class: 'btn-icone', title: 'Apagar', 'aria-label': `Apagar ${a.titulo}` }, icone('lixo'));
       tirar.onclick = () => { dados.agenda.splice(dados.agenda.indexOf(a), 1); gravar(); renderAgenda(); };
@@ -570,5 +650,5 @@ window.Inicio = (() => {
 
   function sair() { if (timerMidia > 0) clearInterval(timerMidia); timerMidia = 0; }
 
-  return { iniciar, mostrar, sair };
+  return { iniciar, mostrar, sair, criar, resumo, rotinaTexto };
 })();

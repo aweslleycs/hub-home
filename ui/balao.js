@@ -1,6 +1,9 @@
 'use strict';
 // Hub Home: balão de notificações ao lado da bolinha. Recebe os avisos da interface principal, mostra até 4 cards
 // (o mais novo em cima), cada um com X; clicar abre o site no Hub (o WhatsApp vai direto na conversa).
+// Um aviso pode trazer botões (acoes: [{ rotulo, evento, dados }]): o clique manda 'hub-acao' para a interface principal,
+// que roda a ação registrada (ligar desempenho, abrir o ExitLag, desfazer downloads). Com expira (ms), some sozinho.
+// Avisos feitos durante o jogo (durante_jogo) não abrem o Hub ao clicar: só fecham, para não tirar o foco do jogo.
 // A janela do balão acompanha a bolinha (o Rust reposiciona quando ela é movida).
 const T = window.__TAURI__;
 const invoke = (c, a) => T.core.invoke(c, a);
@@ -50,9 +53,15 @@ function render() {
   const cards = avisos.slice(0, MAX).map((a) => {
     const x = el('button', { class: 'x', title: 'Fechar', 'aria-label': 'Fechar notificação' }, svgX());
     x.onclick = (e) => { e.stopPropagation(); tirar(a.chave); };
-    const card = el('div', { class: 'card', role: 'button', tabindex: '0', title: `Abrir ${a.nome}` }, icone(a),
-      el('span', { class: 'txt' }, el('span', { class: 'site' }, `${a.nome} · ${hora(a.quando)}`), el('span', { class: 'tit' }, a.titulo || a.nome), a.corpo ? el('span', { class: 'corpo' }, a.corpo) : null), x);
-    card.onclick = () => { T.event.emit('hub-abrir-site', { site: a.site, id: a.id }); tirar(a.chave); };
+    const botoes = (a.acoes || []).map((b) => {
+      const bt = el('button', { class: 'acao' }, b.rotulo);
+      bt.onclick = (e) => { e.stopPropagation(); T.event.emit('hub-acao', { evento: b.evento, dados: b.dados ?? null }); tirar(a.chave); };
+      return bt;
+    });
+    const card = el('div', { class: 'card', role: 'button', tabindex: '0', title: a.durante_jogo ? 'Fechar' : `Abrir ${a.nome}` }, icone(a),
+      el('span', { class: 'txt' }, el('span', { class: 'site' }, `${a.nome} · ${hora(a.quando)}`), el('span', { class: 'tit' }, a.titulo || a.nome),
+        a.corpo ? el('span', { class: 'corpo' }, a.corpo) : null, botoes.length ? el('span', { class: 'acoes' }, ...botoes) : null), x);
+    card.onclick = () => { if (!a.durante_jogo) T.event.emit('hub-abrir-site', { site: a.site, id: a.id }); tirar(a.chave); };
     return card;
   });
   const resto = avisos.length - MAX;
@@ -69,6 +78,11 @@ T.event.listen('balao-novo', ({ payload: a }) => {
   a.chave = `${a.site}|${a.titulo}`;
   avisos = [a, ...avisos.filter((x) => x.chave !== a.chave)].slice(0, 30);
   render();
+  // some sozinho; o tempo para enquanto o mouse está em cima do balão
+  if (a.expira) {
+    const fim = () => { if (pilha.matches(':hover')) return setTimeout(fim, 2000); if (avisos.some((x) => x === a)) tirar(a.chave); };
+    setTimeout(fim, a.expira);
+  }
 });
 T.event.listen('balao-limpar', ({ payload: site }) => { avisos = site ? avisos.filter((a) => a.site !== site) : []; render(); });
 T.event.listen('notificacao-fechada', ({ payload: id }) => { if (avisos.some((a) => a.id === id)) { avisos = avisos.filter((a) => a.id !== id); render(); } });

@@ -1,25 +1,44 @@
 'use strict';
-// Hub Home: recursos que a pessoa liga ou desliga em Aparência.
+// Hub Home: paleta de comandos e monitor do PC, e as preferências de todos os recursos (R).
 // - Paleta de comandos (tecla global, padrão Alt+Espaço): busca em atalhos, programas, abas, notas e ações.
 // - Monitor do PC no Início: CPU, memória, GPU, disco, temperaturas e bateria; aviso de superaquecimento.
-// - Modo jogo: ligado ou não, desempenho máximo e programas para fechar e reabrir.
-// - Atualização: procura versão nova na release do GitHub e instala com um clique.
-// Usa as funções globais do app.js ($, el, icone, invoke, dados, gravar, aviso, lancar, mostrarAba...).
+// Os ajustes ficam em config.js (tela Configurações). Usa as funções globais do app.js ($, el, icone, invoke,
+// dados, gravar, aviso, lancar, mostrarAba...).
 
 const ATUALIZACOES = true; // o build pessoal desliga (tem coisas que a versão pública não tem)
 
+/** pastas e extensões padrão do organizador de downloads */
+const REGRAS_DOWNLOADS = [
+  { pasta: 'Imagens', exts: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'heic', 'bmp', 'svg', 'avif', 'tif', 'tiff'] },
+  { pasta: 'Vídeos', exts: ['mp4', 'mkv', 'mov', 'avi', 'webm', 'wmv', 'm4v'] },
+  { pasta: 'Músicas', exts: ['mp3', 'wav', 'flac', 'm4a', 'ogg', 'aac', 'opus'] },
+  { pasta: 'Documentos', exts: ['pdf', 'doc', 'docx', 'odt', 'rtf', 'txt', 'md', 'xls', 'xlsx', 'ods', 'csv', 'ppt', 'pptx', 'odp', 'epub'] },
+  { pasta: 'Compactados', exts: ['zip', 'rar', '7z', 'tar', 'gz', 'bz2', 'xz', 'iso'] },
+  { pasta: 'Instaladores', exts: ['exe', 'msi', 'msix', 'appx', 'appxbundle', 'msixbundle'] },
+];
+
+/** teclas de atalho padrão (ação → combinação no formato do Tauri) */
+const TECLAS_PADRAO = { paleta: 'Alt+Space', hub: '', chat: '', jogo: 'Ctrl+Alt+J', desempenho: 'Ctrl+Alt+P' };
+
+/** preferências dos recursos, com os valores padrão e a migração das versões antigas */
 const R = () => {
   dados.recursos ||= {};
   const r = dados.recursos;
-  r.paleta ??= 'Alt+Space';
+  // 0.2.0 guardava só a tecla da paleta
+  r.teclas ||= { ...TECLAS_PADRAO, paleta: r.paleta ?? TECLAS_PADRAO.paleta };
+  delete r.paleta;
   r.monitor ??= true;
   r.calor ??= true;
   r.atualizar ??= true;
+  r.rostoVivo ??= true;
   r.jogo ||= {};
   r.jogo.ativo ??= true;
-  r.jogo.desempenho ??= false;
+  // 0.2.0: liga/desliga; agora "sempre", "perguntar" ou "nunca"
+  if (typeof r.jogo.desempenho !== 'string') r.jogo.desempenho = r.jogo.desempenho ? 'sempre' : 'perguntar';
   r.jogo.fechar ||= [];
   r.jogo.reabrir ??= true;
+  r.ping ||= { ativo: true, limite: 90, alvo: '' };
+  r.downloads ||= { automatico: false, regras: REGRAS_DOWNLOADS.map((x) => ({ ...x, exts: [...x.exts] })) };
   return r;
 };
 
@@ -50,8 +69,13 @@ window.Paleta = (() => {
       : { nome: 'Silenciar as notificações', icone: 'sino-off', acao: () => { dados.silenciar = true; gravar(); $('#ap-silenciar').checked = true; aviso('Notificações silenciadas'); } },
     { nome: 'Modo escuro', icone: 'lua', acao: () => { dados.aparencia.modo = 'escuro'; aplicarAparencia(); gravar(); } },
     { nome: 'Modo claro', icone: 'sol', acao: () => { dados.aparencia.modo = 'claro'; aplicarAparencia(); gravar(); } },
-    { nome: 'Aparência e recursos', icone: 'paleta', acao: () => $('#b-aparencia').click() },
-    { nome: 'Procurar atualização do Hub', icone: 'recarregar', acao: () => Ajustes.procurar(true) },
+    { nome: 'Aparência', icone: 'paleta', acao: () => abrirPagina('aparencia') },
+    { nome: 'Configurações', icone: 'engrenagem', acao: () => abrirPagina('config') },
+    { nome: 'Histórico', icone: 'relogio', acao: () => abrirPagina('historico') },
+    { nome: 'Organizar os downloads agora', icone: 'download', acao: () => Config.organizarDownloads() },
+    { nome: 'Ligar ou desligar o modo jogo', icone: 'controle', acao: () => Config.alternarJogo() },
+    { nome: 'Ligar ou desligar o desempenho máximo', icone: 'raio', acao: () => Config.alternarDesempenho() },
+    { nome: 'Procurar atualização do Hub', icone: 'recarregar', acao: () => Config.procurar(true) },
     { nome: 'Nova nota', icone: 'nota', acao: async () => { await mostrarAba('inicio'); $('#c-nova-nota')?.click(); } },
   ];
 
@@ -245,121 +269,10 @@ window.Monitor = (() => {
 
   function iniciar() {
     $('#pc-nota-fechar').onclick = () => { R().semAvisoTemp = true; gravar(); $('#pc-nota').hidden = true; };
-    $('#pc-lhm').onclick = (e) => { e.preventDefault(); invoke('abrir', { alvo: 'https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases' }).catch(() => {}); };
+    $('#pc-liberar').onclick = () => Config.liberarTemperatura();
     if (NO_APP) TAURI.event.listen('modo-jogo', ({ payload }) => { jogando = !!payload; if (jogando) parar(); else if (visivel) comecar(); });
     setInterval(vigiarCalor, 60_000);
   }
 
   return { iniciar, mostrar, sair };
-})();
-
-// ================= ajustes em Aparência: recursos, modo jogo e atualização =================
-window.Ajustes = (() => {
-  let novaVersao = null;
-
-  function aplicarRust() {
-    if (!NO_APP) return;
-    const r = R();
-    invoke('modo_jogo_config', { config: { ativo: r.jogo.ativo, desempenho: r.jogo.desempenho, fechar: r.jogo.fechar, reabrir: r.jogo.reabrir } }).catch(() => {});
-  }
-
-  async function aplicarTecla(avisar = false) {
-    if (!NO_APP) return;
-    try {
-      await invoke('paleta_tecla', { tecla: R().paleta });
-      if (avisar && R().paleta) aviso(`Paleta em ${nomeTecla(R().paleta)}`);
-    } catch (e) {
-      aviso(`Paleta: ${nomeTecla(R().paleta)} — ${e}. Escolha outra em Aparência.`, true);
-    }
-  }
-  const nomeTecla = (t) => t.replace('Space', 'Espaço').replace('Super', 'Win');
-
-  function render() {
-    const r = R();
-    $('#ap-paleta').value = r.paleta;
-    $('#ap-monitor').checked = r.monitor;
-    $('#ap-calor').checked = r.calor;
-    $('#ap-atualizar').checked = r.atualizar;
-    $('#ap-jogo').checked = r.jogo.ativo;
-    $('#ap-desempenho').checked = r.jogo.desempenho;
-    $('#ap-reabrir').checked = r.jogo.reabrir;
-    for (const id of ['#ap-desempenho', '#ap-reabrir', '#ap-fechar-add']) $(id).disabled = !r.jogo.ativo;
-    $('#ap-fechar').replaceChildren(...(r.jogo.fechar.length ? r.jogo.fechar.map((n) => {
-      const b = el('button', { class: 'h-chip ap-chip-x', type: 'button', title: `Não fechar mais ${n}` }, n.replace(/\.exe$/i, ''), icone('fechar'));
-      b.onclick = () => { r.jogo.fechar = r.jogo.fechar.filter((x) => x !== n); gravar(); aplicarRust(); render(); };
-      return b;
-    }) : [el('span', { class: 'nota' }, 'nenhum')]));
-    const btn = $('#ap-instalar');
-    btn.hidden = !novaVersao;
-    if (novaVersao) btn.textContent = `Atualizar para a ${novaVersao.versao}`;
-  }
-
-  async function escolherApp(e) {
-    const b = e.currentTarget.getBoundingClientRect(); // antes do await: depois dele o evento já não tem alvo
-    const lista = await invoke('apps_abertos').catch(() => []);
-    const r = R();
-    const opcoes = lista.filter(([arq]) => !r.jogo.fechar.includes(arq)).slice(0, 16).map(([arq]) => ({
-      rotulo: arq.replace(/\.exe$/i, ''),
-      acao: () => { r.jogo.fechar.push(arq); gravar(); aplicarRust(); render(); },
-    }));
-    if (!opcoes.length) return aviso('Nenhum outro programa aberto agora. Abra o que quer fechar ao jogar e tente de novo.');
-    abrirMenu(b.left, b.bottom + 4, opcoes);
-  }
-
-  async function procurar(manual = false) {
-    if (!NO_APP || !ATUALIZACOES) { if (manual) aviso('Este build não se atualiza sozinho.'); return; }
-    if (manual) aviso('Procurando versão nova…');
-    try {
-      const u = await invoke('atualizacao_verificar');
-      novaVersao = u;
-      if (!u) { if (manual) aviso('O Hub já está na versão mais nova.'); return; }
-      const r = R();
-      if (manual || r.avisada !== u.versao) {
-        r.avisada = u.versao; gravar();
-        mostrarBalao({ id: 0, site: 'atualizacao', nome: 'Hub Home', titulo: `Versão ${u.versao} disponível`, corpo: 'Clique para ver e atualizar.', simbolo: simboloDe('recarregar') });
-      }
-      if (!$('#v-aparencia').hidden) render();
-    } catch (e) { if (manual) aviso(`Não consegui procurar: ${e}`, true); }
-  }
-
-  async function instalar() {
-    if (!novaVersao) return;
-    aviso(`Baixando a versão ${novaVersao.versao}… o Hub reinicia sozinho.`);
-    $('#ap-instalar').disabled = true;
-    try { await invoke('atualizacao_instalar'); } catch (e) { aviso(`Atualização: ${e}`, true); $('#ap-instalar').disabled = false; }
-  }
-
-  async function abrirNaAparencia() {
-    if (estado.modo === 'bolha') await abrirPainel();
-    $('#b-aparencia').click();
-    requestAnimationFrame(() => $('#ap-sec-recursos')?.scrollIntoView({ block: 'start' }));
-  }
-
-  async function iniciar() {
-    R();
-    const r = R();
-    $('#ap-paleta').onchange = (e) => { r.paleta = e.target.value; gravar(); aplicarTecla(true); };
-    $('#ap-monitor').onchange = (e) => { r.monitor = e.target.checked; gravar(); };
-    $('#ap-calor').onchange = (e) => { r.calor = e.target.checked; gravar(); };
-    $('#ap-atualizar').onchange = (e) => { r.atualizar = e.target.checked; gravar(); if (r.atualizar) procurar(); };
-    $('#ap-jogo').onchange = (e) => { r.jogo.ativo = e.target.checked; gravar(); aplicarRust(); render(); };
-    $('#ap-desempenho').onchange = (e) => { r.jogo.desempenho = e.target.checked; gravar(); aplicarRust(); };
-    $('#ap-reabrir').onchange = (e) => { r.jogo.reabrir = e.target.checked; gravar(); aplicarRust(); };
-    $('#ap-fechar-add').onclick = escolherApp;
-    $('#ap-procurar').onclick = () => procurar(true);
-    $('#ap-instalar').onclick = instalar;
-    if (!ATUALIZACOES) { $('#ap-atualizar').closest('label').hidden = true; $('#ap-procurar').hidden = true; }
-    if (NO_APP) {
-      const v = await TAURI.app.getVersion().catch(() => '');
-      $('#ap-versao').textContent = v ? `você está na ${v}` : '';
-    }
-    aplicarRust();
-    aplicarTecla();
-    if (ATUALIZACOES) {
-      setTimeout(() => { if (R().atualizar) procurar(); }, 45_000);
-      setInterval(() => { if (R().atualizar) procurar(); }, 6 * 3600_000);
-    }
-  }
-
-  return { iniciar, render, procurar, abrirNaAparencia };
 })();

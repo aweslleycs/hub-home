@@ -3,6 +3,40 @@
 Todas as mudanças do Hub Home, da mais nova para a mais antiga. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.3.0] - 2026-12-20
+
+### Novo
+- **Chat:** aba que organiza o dia. Entende pedidos em português ("me lembra de beber água a cada 2 horas",
+  "todo dia às 21h tomar o remédio", "amanhã às 14h consulta no dentista") e lê o PDF de um plano de dieta,
+  transformando cada refeição num aviso diário com o que comer. Tudo aparece para conferir (hora editável) antes de criar.
+  Sem chave funciona localmente; com a chave da API do Claude (Configurações → Assistente) conversa livre e lê
+  qualquer PDF, inclusive escaneado.
+- **Rotinas:** lembretes que se repetem (todo dia, dias da semana ou a cada N minutos entre 8h e 22h), com caixa
+  para pausar. Os de horário fixo aparecem na Agenda do dia.
+- **Configurações:** página própria (engrenagem no topo) com teclas de atalho, modo jogo, ping, downloads,
+  temperatura, assistente, notificações, recursos e abas de sites. A Aparência ficou só com o visual.
+- **Teclas de atalho configuráveis:** paleta, abrir/recolher o Hub, abrir o chat, modo jogo na hora e desempenho
+  máximo. Gravação direto no campo, com aviso se a combinação já for de outro programa.
+- **Modo jogo:** detecção automática opcional (dá para usar só pela tecla). Desempenho máximo com três escolhas:
+  não mexer, perguntar ao começar (aviso discreto por cima do jogo, com botão e tecla) ou ligar sempre.
+- **Ping no jogo:** acha o servidor da partida pelas conexões do processo e mede a latência (ICMP, com TCP de reserva).
+  Média alta ou perda de pacotes geram um aviso; com o ExitLag instalado, o aviso traz o botão para abrir o programa
+  e trocar a rota.
+- **Organizador de downloads:** separa os arquivos soltos da pasta Downloads por tipo (regras editáveis), sozinho a
+  cada 30 s ou no botão. Ignora downloads pela metade e arquivos mexidos no último minuto, nunca sobrescreve e
+  pode ser desfeito.
+- **Histórico:** avisos dos sites e do Hub, lembretes disparados, downloads organizados (com desfazer) e o que o chat
+  criou, agrupados por dia e com filtro.
+- **Temperatura da CPU com driver:** o instalador oferece o PawnIO (assinado, o mesmo do LibreHardwareMonitor) e um
+  leitor que roda só com o Hub aberto. Funciona em AMD Ryzen/Threadripper/EPYC e Intel Core.
+- **Rosto vivo:** a bolinha acompanha o mouse com os olhos e muda de expressão (atenta, feliz, aperta no clique,
+  surpresa ao arrastar, sonolenta depois de 3 min parada, pulinho quando chega aviso).
+- **Balão com botões:** avisos podem trazer ações (ligar desempenho, abrir o ExitLag, desfazer) e sumir sozinhos.
+
+### Mudado
+- Avisos feitos para o jogo (sugestão de desempenho, ping) aparecem por cima dele sem tirar o foco e não ficam
+  guardados para depois.
+
 ## [0.2.0] - 2026-12-20
 
 ### Novo
@@ -30,5 +64,6 @@ Primeira versão pública.
 - Aparência: rosto da bolinha por partes, 9 temas, modo claro/escuro aplicado também aos sites.
 - Modo jogo: o Hub some e economiza CPU e memória enquanto um jogo está na frente.
 
+[0.3.0]: https://github.com/aweslleycs/hub-home/releases/tag/v0.3.0
 [0.2.0]: https://github.com/aweslleycs/hub-home/releases/tag/v0.2.0
 [0.1.0]: https://github.com/aweslleycs/hub-home/releases/tag/v0.1.0

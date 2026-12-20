@@ -16,11 +16,15 @@ agenda, notas e o que está tocando. A ideia é deixar a área de trabalho vazia
 - [Primeiros passos](#primeiros-passos)
 - [Início](#início)
 - [Paleta de comandos](#paleta-de-comandos)
+- [Chat](#chat)
 - [Atalhos](#atalhos)
 - [Abas de sites](#abas-de-sites)
 - [Notificações](#notificações)
 - [Modo jogo](#modo-jogo)
+- [Organizador de downloads](#organizador-de-downloads)
+- [Histórico](#histórico)
 - [Integrações](#integrações)
+- [Configurações](#configurações)
 - [Aparência](#aparência)
 - [Atualização automática](#atualização-automática)
 - [Teclado e mouse](#teclado-e-mouse)
@@ -53,7 +57,9 @@ O app abre com o Windows e fica na bandeja do sistema (perto do relógio). Para 
    separada por categoria sugerida (jogos, navegadores, programas). Marque o que quer e confirme. Quem usa Steam
    pode clicar em **Steam** para trazer todos os jogos de uma vez, com capa.
 4. **Entre nos sites:** clique no ícone do WhatsApp, Discord etc. no topo e faça login uma vez. O login fica salvo.
-5. **Personalize:** o botão de paleta, no topo, abre a **Aparência** (rosto da bolinha, temas, modo claro/escuro).
+5. **Personalize:** o botão de paleta, no topo, abre a **Aparência** (rosto da bolinha, temas, modo claro/escuro). A
+   engrenagem abre as **Configurações** (teclas, modo jogo, downloads, temperatura, assistente) e o relógio, o
+   **Histórico**.
 6. **Conecte seus apps (opcional):** no fim do **Início**, em **Integrações**, conecte Notion, Telegram, Discord,
    um webhook e outros.
 
@@ -79,8 +85,10 @@ A primeira aba junta o que você olha várias vezes por dia.
   agora. Apps da Microsoft Store aparecem com o nome e o ícone certos (WhatsApp, Terminal...). Antes de ter medição,
   mostra o que você abriu pelo Hub.
 - **Lembretes:** com data e hora, avisam no balão de notificações do Hub. Sem data, viram uma lista de tarefas.
-- **Agenda:** a semana à vista, com aviso 15 minutos antes de cada compromisso. Compromissos com mais de 7 dias são
-  apagados sozinhos.
+  **Rotinas** se repetem (todo dia, em dias da semana ou a cada N minutos entre 8h e 22h); a caixa pausa a rotina sem
+  apagar. Criadas pelo [chat](#chat).
+- **Agenda:** a semana à vista, com aviso 15 minutos antes de cada compromisso. As rotinas de horário fixo aparecem
+  no dia. Compromissos com mais de 7 dias são apagados sozinhos.
 - **Notas:** blocos de texto que salvam enquanto você digita. A primeira linha é o título. Com uma integração
   ligada, cada nota ganha o botão de enviar.
 
@@ -93,18 +101,20 @@ As leituras usam o que o próprio Windows oferece, então funcionam em qualquer 
 | CPU, memória, disco do sistema, bateria | APIs do Windows |
 | Uso da GPU | Contador de desempenho do Windows (o mesmo do Gerenciador de Tarefas), para NVIDIA, AMD e Intel |
 | Temperatura, memória e consumo da GPU NVIDIA | Biblioteca do próprio driver da NVIDIA (`nvml.dll`) |
-| Temperatura da CPU | Zona térmica ACPI, quando a placa-mãe informa um valor real |
+| Temperatura da CPU | Driver [PawnIO](https://pawnio.eu) (AMD Ryzen, Threadripper e EPYC; Intel Core), ou zona térmica ACPI quando a placa-mãe informa um valor real |
 | Qualquer sensor, de qualquer marca | [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor), se estiver aberto |
 
-Muitas placas-mãe não passam a temperatura da CPU para o Windows sem um driver. Nesse caso o quadro mostra só o uso e
-uma nota explica como liberar a leitura: abrir o LibreHardwareMonitor (gratuito e de código aberto). O Hub lê os
-sensores dele e passa a mostrar a temperatura da CPU, e da GPU AMD ou Intel. Zonas ACPI com valor fixo, que algumas
-placas expõem sem medir nada, são descartadas.
+**Temperatura da CPU:** o processador só informa a temperatura por um driver. Na instalação, o Hub pergunta uma vez se
+deve liberar a leitura: instala o PawnIO (gratuito, assinado pela Microsoft e o mesmo usado pelo LibreHardwareMonitor)
+e cria uma tarefa agendada que roda o leitor com privilégio de administrador, sem pedir permissão de novo. O leitor
+só fica ativo enquanto o Hub está aberto e só lê os registradores de temperatura. Recusou na instalação? O botão
+**Liberar temperatura** fica no quadro do PC e em **Configurações → Temperatura da CPU**, onde também dá para parar.
+Zonas ACPI com valor fixo, que algumas placas expõem sem medir nada, são descartadas.
 
 - Atualiza a cada 2 segundos só com o Início aberto e para durante o [modo jogo](#modo-jogo).
 - **Aviso de calor:** se a CPU passar de 90 °C ou a GPU de 85 °C, chega um aviso no balão (no máximo um a cada 10
   minutos).
-- Os dois podem ser desligados em **Aparência → Recursos**.
+- Os dois podem ser desligados em **Configurações → Recursos**.
 
 ## Paleta de comandos
 
@@ -115,8 +125,27 @@ com o painel aberto).
   "Nova nota", "Aparência" ou "Modo claro".
 - A busca tolera letras puladas: `vsc` acha Visual Studio Code, `chr` acha Google Chrome.
 - **↑ ↓** escolhem, **Enter** abre, **Esc** fecha. Sem resultado, **Enter** pesquisa o texto na web.
-- A tecla pode ser trocada para **Ctrl + Alt + Espaço**, **Ctrl + Shift + Espaço** ou **Win + Shift + Espaço**, ou desligada,
-  em **Aparência → Recursos**. Se outro programa já usa a combinação escolhida, o Hub avisa.
+- A tecla pode ser trocada por qualquer combinação, ou desligada, em **Configurações → Teclas de atalho**. Se outro
+  programa já usa a combinação escolhida, o Hub avisa.
+
+## Chat
+
+Uma aba que organiza o dia por conversa. Diga o que quer lembrar e o Hub monta os avisos:
+
+- "me lembra de beber água a cada 2 horas" → rotina a cada 2 h, das 8h às 22h
+- "todo dia às 21h tomar o remédio", "toda segunda e quarta às 7h academia" → rotinas
+- "amanhã às 14h consulta no dentista" → compromisso na Agenda
+- **PDF de dieta:** anexe pelo clipe ou arraste o arquivo para a aba. O Hub acha as refeições (café da manhã, lanches,
+  almoço, jantar, ceia, pré e pós-treino), o horário de cada uma (ou o horário usual, quando o plano não diz) e o que
+  comer, e propõe um aviso diário por refeição.
+
+Nada é criado sem confirmar: cada proposta vem com caixas de seleção e hora editável, e só vale depois de **Criar**.
+Os avisos ficam em Lembretes, no Início.
+
+**Sem chave**, o chat entende esses pedidos localmente, sem nada sair do PC, e lê PDFs que tenham texto. **Com a chave
+da API do Claude** (Configurações → Assistente do chat), ele conversa sobre qualquer coisa, entende pedidos escritos
+de qualquer jeito e lê qualquer PDF, inclusive escaneado. A chave fica no Gerenciador de Credenciais do Windows e o uso
+é cobrado pela Anthropic na conta de quem criou a chave. Uma tecla de atalho pode abrir o chat direto.
 
 ## Atalhos
 
@@ -165,9 +194,9 @@ Os ícones no topo abrem sites dentro do próprio painel, cada um no seu tamanho
   Discord, o jeito mais rápido é ler o QR code com o celular (que já está logado). O Hub não copia o login do
   navegador nem do app de desktop: essas sessões são protegidas para que nenhum outro programa consiga pegá-las.
 - **Preferir o app do PC:** se o WhatsApp, Discord, Spotify, Claude, ChatGPT ou Notion de desktop estiver instalado,
-  em **Aparência → Abas de sites** dá para trocar **No Hub** por **App do PC**: o ícone passa a abrir o app instalado. As janelas de "Entrar com Google/Apple/Microsoft" abrem dentro do app, para
+  em **Configurações → Abas de sites** dá para trocar **No Hub** por **App do PC**: o ícone passa a abrir o app instalado. As janelas de "Entrar com Google/Apple/Microsoft" abrem dentro do app, para
   o login voltar para o site certo. Outros links que abririam uma janela nova vão para o seu navegador padrão.
-- **Outros sites:** em **Aparência → Abas de sites** dá para ligar e desligar cada aba e adicionar qualquer site
+- **Outros sites:** em **Configurações → Abas de sites** dá para ligar e desligar cada aba e adicionar qualquer site
   (`https://`).
 - **Segurança:** as páginas dos sites não têm acesso a nenhum comando do app. Só a interface do Hub conversa com o
   Windows.
@@ -183,8 +212,8 @@ com o painel fechado. O aviso aparece num balão ao lado da bolinha:
 - **Fechar:** o **X** fecha um aviso; **Limpar** fecha todos. Clicar no aviso abre o painel direto na aba do site.
 - **Acompanha a bolinha:** arraste a bolinha e o balão vai junto, sempre do lado que tiver espaço na tela.
 - **Sem roubar o foco:** o balão aparece sem tirar o cursor de onde você está digitando.
-- **Por site:** em **Aparência → Abas de sites**, o sino de cada site liga ou desliga os avisos dele.
-- **Silenciar tudo:** o botão **Silenciar** do balão, ou **Aparência → Notificações**, cala todos os avisos (sites,
+- **Por site:** em **Configurações → Abas de sites**, o sino de cada site liga ou desliga os avisos dele.
+- **Silenciar tudo:** o botão **Silenciar** do balão, ou **Configurações → Notificações**, cala todos os avisos (sites,
   lembretes e agenda). Os sites deixam de ficar abertos em segundo plano enquanto estiver silenciado.
 - Se a aba do site já está aberta na sua frente, o aviso não aparece.
 
@@ -204,15 +233,43 @@ Com um jogo na frente, o Hub sai do caminho sozinho:
 - **Quando sai:** alguns segundos depois de fechar o jogo ou trocar de janela, tudo volta como estava. Telas de
   carregamento que piscam fora da tela cheia não fazem a bolinha aparecer.
 - Precisa do Hub no meio da partida? Ícone da bandeja → **Abrir**. Ele fica visível até o jogo sair da frente.
+- **Pela tecla:** **Ctrl + Alt + J** liga e desliga o modo jogo na hora. Com **Perceber o jogo sozinho** desligado, o
+  modo só entra por ela.
 
-**Preparar o PC para jogar** (opcional, em **Aparência → Modo jogo**; tudo vem desligado, menos sair do caminho):
+**Preparar o PC para jogar** (opcional, em **Configurações → Modo jogo**; tudo vem desligado, menos sair do caminho):
 
-- **Desempenho máximo enquanto joga:** troca para o plano de energia "Alto desempenho". Em notebooks e PCs sem esse
-  plano, usa o modo de energia "Melhor desempenho" do Windows 11. Ao sair do jogo, volta exatamente ao que estava.
+- **Desempenho máximo:** troca para o plano de energia "Alto desempenho". Em notebooks e PCs sem esse plano, usa o modo
+  de energia "Melhor desempenho" do Windows 11. Ao sair do jogo, volta exatamente ao que estava. Três escolhas: não
+  mexer, **perguntar ao começar** (um aviso discreto por cima do jogo, com o botão **Ligar** e a tecla) ou ligar
+  sempre. **Ctrl + Alt + P** liga e desliga a qualquer momento.
 - **Fechar ao jogar:** escolha programas entre os que estão abertos (OneDrive, Discord, navegador...). Eles fecham
   como se você clicasse no X, então nada que estava salvo se perde, e o OneDrive pausa pelo comando dele mesmo.
 - **Reabrir depois:** os programas fechados voltam quando o jogo sai da frente.
 - Dá para desligar o modo jogo inteiro; aí o Hub não muda nada durante as partidas.
+
+**Ping no jogo** (ligado por padrão): o Hub acha o servidor da partida pelas conexões do próprio jogo e mede a
+latência a cada 5 segundos (ICMP, com o tempo de conexão TCP como reserva). Se a média do último minuto passar do
+limite (90 ms por padrão) ou houver perda de pacotes, chega um aviso por cima do jogo, no máximo um a cada 10 minutos.
+Com o [ExitLag](https://www.exitlag.com) instalado, o aviso traz o botão **Abrir o ExitLag**, que traz o programa para a
+frente para você trocar a rota (o ExitLag não oferece API para trocar sozinho). Jogos que só usam UDP podem ter um
+servidor de referência fixo em **Configurações → Ping no jogo**.
+
+## Organizador de downloads
+
+Separa os arquivos soltos da pasta Downloads em subpastas por tipo: Imagens, Vídeos, Músicas, Documentos,
+Compactados e Instaladores. As regras (nome da pasta e extensões) são editáveis em **Configurações → Downloads**.
+
+- **Organizar agora** pelo botão ou pela paleta; **Organizar sozinho** confere a pasta a cada 30 segundos (parado
+  durante o jogo).
+- Downloads pela metade (`.crdownload`, `.part`...), arquivos ocultos e arquivos mexidos no último minuto ficam onde
+  estão. Nada é sobrescrito: um nome repetido vira `foto (2).png`.
+- Cada leva aparece num aviso com **Desfazer** e fica no [Histórico](#histórico), de onde também dá para desfazer.
+
+## Histórico
+
+O relógio no topo abre a lista do que aconteceu, agrupada por dia: avisos dos sites e do Hub, lembretes e rotinas
+disparados, avisos do modo jogo, downloads organizados (com **Desfazer** e **Mostrar**) e o que o chat criou. Filtros
+por tipo; guarda as últimas 300 entradas, só no seu PC.
 
 ## Integrações
 
@@ -258,6 +315,20 @@ pedir.
 item por integração (`HubCasa / int-...`). Eles nunca entram no arquivo de dados, e a interface não lê de volta,
 só confere se existem. Remover a integração apaga a credencial.
 
+## Configurações
+
+A engrenagem no topo junta os ajustes de funcionamento:
+
+| Seção | O que tem |
+| --- | --- |
+| Teclas de atalho | Paleta, abrir/recolher o Hub, abrir o chat, modo jogo e desempenho máximo. Clique e aperte a combinação nova; Esc cancela, Backspace deixa sem tecla |
+| Modo jogo | Perceber o jogo sozinho, desempenho máximo, programas que fecham e reabrem |
+| Ping no jogo | Aviso, limite em ms e servidor de referência |
+| Downloads | Organizar sozinho e as regras por tipo |
+| Temperatura da CPU | Liberar ou parar a leitura pelo driver |
+| Assistente do chat | Chave da API do Claude |
+| Notificações, Recursos, Abas de sites | Silenciar, rosto vivo, monitor do PC, aviso de calor, atualização e a lista de sites |
+
 ## Aparência
 
 | Rosto da bolinha | Temas e modo |
@@ -280,13 +351,15 @@ só confere se existem. Remover a integração apaga a credencial.
 | :---: | :---: | :---: |
 | ![Tema Pixel](docs/prints/tema-pixel.png) | ![Tema HUD](docs/prints/tema-hud.png) | ![Tema Art déco](docs/prints/tema-deco.png) |
 
-**Recursos:** cada função extra liga e desliga sozinha: paleta de comandos (e a tecla dela), monitor do PC, aviso de
-calor e aviso de versão nova.
+**Rosto vivo:** a bolinha acompanha o mouse com os olhos, fica atenta quando o cursor chega perto, sorri com ele em
+cima, aperta no clique, se surpreende ao ser arrastada, cochila depois de 3 minutos sem movimento e dá um pulinho
+quando chega aviso. Quem pede menos movimento no Windows fica só com as expressões. Desliga em **Configurações →
+Recursos**, junto com o monitor do PC, o aviso de calor e o aviso de versão nova.
 
 ## Atualização automática
 
 O Hub procura versão nova no GitHub 45 segundos depois de abrir e depois a cada 6 horas. Quando há, aparece um aviso no
-balão; clicar nele mostra a versão em **Aparência → Recursos**, com o botão **Atualizar agora**. O download é
+balão; clicar nele mostra a versão em **Configurações → Recursos**, com o botão **Atualizar agora**. O download é
 verificado por assinatura antes de instalar (um arquivo alterado no caminho é recusado) e o Hub reabre sozinho na
 versão nova. Os dados continuam onde estão.
 
@@ -298,6 +371,9 @@ Para não receber o aviso, desligue **Avisar quando houver versão nova**. **Pro
 | --- | --- |
 | Abrir o painel | Clique na bolinha |
 | Paleta de comandos | **Alt + Espaço** de qualquer lugar, **Ctrl + K** no painel |
+| Modo jogo na hora | **Ctrl + Alt + J** |
+| Desempenho máximo | **Ctrl + Alt + P** |
+| Abrir/recolher o Hub, abrir o chat | Sem tecla de fábrica; escolha em Configurações → Teclas de atalho |
 | Recolher o painel | **Esc**, o botão ✕ ou clicar fora (no Início e em Atalhos) |
 | Manter aberto | Botão de alfinete no topo |
 | Girar o carrossel | Roda do mouse, arrastar ou **← →** |
@@ -315,6 +391,10 @@ O Hub não tem conta, servidor próprio nem coleta de uso. O que sai do seu PC:
 - **Atualização:** o Hub baixa o arquivo `latest.json` da página de releases do GitHub para comparar a versão
   (desligável).
 - **Integrações:** só o que você manda (nota, aviso, ação) e só para o serviço que você conectou.
+- **Chat com a chave do Claude:** as mensagens, o PDF anexado e a lista de lembretes do dia vão para a API da
+  Anthropic. Sem chave, o chat roda só no PC.
+- **Temperatura:** o instalador do PawnIO é baixado do GitHub do projeto, uma vez, quando você libera a leitura.
+- **Ping:** pacotes de ping vão só para o servidor do jogo que já está conectado (ou para o servidor de referência).
 - **Sites das abas:** funcionam como num navegador comum, com as regras de cada site.
 
 A medição de **mais usados** (nome do programa e minutos de uso) fica só num arquivo do seu PC.
@@ -325,13 +405,13 @@ Tudo fica em `%APPDATA%\dev.hubcasa.app\`:
 
 | Arquivo ou pasta | Conteúdo |
 | --- | --- |
-| `atalhos.json` | Categorias, atalhos, lembretes, agenda, notas, aparência e integrações (sem as credenciais) |
+| `atalhos.json` | Categorias, atalhos, lembretes, rotinas, agenda, notas, conversa do chat, histórico, aparência e integrações (sem as credenciais) |
 | `uso.json` | Minutos de uso por programa, para os mais usados |
 | `capas\`, `icones\` | Cache de capas e ícones (256 px) |
 | `guardados\` | Atalhos que você tirou da área de trabalho pelo Hub |
 
-O login dos sites fica em `%LOCALAPPDATA%\dev.hubcasa.app\`. As credenciais das integrações ficam no Gerenciador de
-Credenciais do Windows.
+O login dos sites fica em `%LOCALAPPDATA%\dev.hubcasa.app\`. As credenciais das integrações e a chave do Claude ficam
+no Gerenciador de Credenciais do Windows. A leitura de temperatura usa a tarefa agendada `Hub Home\Sensores`.
 
 **Desinstalar:** em Configurações → Aplicativos → Hub Home. As pastas acima continuam no PC caso você reinstale;
 apague-as para remover tudo. Antes de desinstalar, devolva os atalhos guardados (clique direito → Tirar do Hub).
@@ -346,7 +426,7 @@ e senha ou pelo QR code (WhatsApp, Discord).
 A lista é a mesma do Menu Iniciar. Se ele não tem atalho lá, arraste o `.exe` ou o atalho para cima da bolinha.
 
 **O lembrete ou o WhatsApp não avisou.**
-Confira se **Silenciar todas** está desligado em **Aparência → Notificações** e se o sino do site está ligado. O Hub
+Confira se **Silenciar todas** está desligado em **Configurações → Notificações** e se o sino do site está ligado. O Hub
 precisa estar rodando (ele fica na bandeja). Durante um jogo, os avisos esperam o jogo sair da frente.
 
 **A bolinha sumiu.**
@@ -354,12 +434,18 @@ Ela fica sempre por cima das janelas, menos no [modo jogo](#modo-jogo), quando s
 depois do jogo. Para trazer na hora, use o ícone da bandeja → **Abrir**.
 
 **A temperatura da CPU não aparece.**
-A placa-mãe não informa a temperatura ao Windows sem um driver. Abra o
-[LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) e ela aparece no Início em
-alguns segundos. Deixe-o abrindo com o Windows (Options → Run On Windows Startup) para ter sempre.
+O processador só informa a temperatura por um driver. Clique em **Liberar temperatura** no quadro do PC (ou em
+**Configurações → Temperatura da CPU**) e aceite a permissão de administrador. Processadores sem leitura conhecida
+(AMD anteriores ao Ryzen, por exemplo) ainda podem mostrar a temperatura pelo
+[LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) aberto.
 
 **Alt + Espaço não abre a paleta.**
-Outro programa (como o PowerToys Run) pode estar usando a combinação. Troque a tecla em **Aparência → Recursos**.
+Outro programa (como o PowerToys Run) pode estar usando a combinação. Troque a tecla em **Configurações → Teclas de
+atalho**.
+
+**O chat custa alguma coisa?**
+Sem chave, não: tudo roda no PC. Com a chave da API do Claude, cada mensagem é cobrada pela Anthropic na conta dona
+da chave (uma conversa curta custa centavos). Remover a chave volta ao modo local.
 
 **Posso usar em outro PC?**
 Sim. Instale e configure de novo; os dados ficam em cada PC.
@@ -395,13 +481,24 @@ que os prints deste README foram feitos).
 | `ui/` | Interface em HTML, CSS e JavaScript puros, sem etapa de build |
 | `ui/app.js` | Painel, atalhos, carrossel, abas de sites e aparência |
 | `ui/inicio.js` | Aba Início e integrações |
-| `ui/recursos.js` | Paleta de comandos, monitor do PC e ajustes de recursos, modo jogo e atualização |
+| `ui/recursos.js` | Paleta de comandos e monitor do PC |
+| `ui/config.js` | Página Configurações: teclas, modo jogo, ping, downloads, temperatura, assistente e atualização |
+| `ui/chat.js` | Aba Chat: interpretador local de pedidos e de planos de dieta, e a ponte para o Claude |
+| `ui/historico.js` | Página Histórico |
+| `ui/rosto-vivo.js` | Olhar e expressões da bolinha |
+| `ui/balao.js` | Balão de notificações, com botões de ação |
 | `src-tauri/src/main.rs` | Janela, bandeja, abas de sites e comandos chamados pela interface |
 | `src-tauri/src/sistema.rs` | Programas instalados, Steam, Epic, ícones e área de trabalho |
 | `src-tauri/src/extras.rs` | Controles de mídia, medição de uso e integrações |
 | `src-tauri/src/pc.rs` | Leituras do monitor do PC (Windows, NVML e LibreHardwareMonitor) |
 | `src-tauri/src/jogo.rs` | Detecção do modo jogo e preparo do PC (energia, fechar e reabrir programas) |
 | `src-tauri/src/notificacoes.rs` | Notificações dos sites das abas |
+| `src-tauri/src/teclas.rs` | Teclas de atalho globais configuráveis |
+| `src-tauri/src/sensores.rs` | Temperatura da CPU pelo driver PawnIO (instalação, tarefa agendada e leitor) |
+| `src-tauri/src/rede.rs` | Ping do servidor do jogo e integração com o ExitLag |
+| `src-tauri/src/downloads.rs` | Organizador da pasta Downloads, com desfazer |
+| `src-tauri/src/assistente.rs` | Chat com o Claude (API da Anthropic) e leitura de PDF |
+| `src-tauri/hooks.nsh` | Gancho do instalador que oferece a leitura de temperatura |
 
 Feito com [Tauri 2](https://tauri.app) e Rust. A interface (`ui`) é a única página com permissão para chamar
 comandos do app; as abas de sites não recebem nenhuma.
@@ -409,4 +506,7 @@ comandos do app; as abas de sites não recebem nenhuma.
 ## Licença
 
 Código sob a licença [MIT](LICENSE). A fonte Pixelify Sans, usada no tema Pixel, segue a licença OFL
-(`ui/fontes/LICENCA.txt`). Nomes e marcas dos sites e jogos citados pertencem aos seus donos.
+(`ui/fontes/LICENCA.txt`). Os módulos `AMDFamily17.bin` e `IntelMSR.bin` do
+[PawnIO.Modules](https://github.com/namazso/PawnIO.Modules) vão sem alteração e seguem a licença LGPL 2.1
+(`src-tauri/recursos/pawnio/COPYING`); o driver PawnIO é instalado pelo instalador oficial do projeto.
+Nomes e marcas dos sites e jogos citados pertencem aos seus donos.

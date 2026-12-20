@@ -47,7 +47,11 @@ pub fn ler() -> Leitura {
         l.gpu = pdh::gpu_uso();
         l.gpu_nome = gpu_nome();
     }
-    if let Some(t) = lhm::temp_cpu() {
+    // ordem: leitor próprio (driver PawnIO, instalado pelo Hub) → LibreHardwareMonitor aberto → zona ACPI
+    if let Some(t) = crate::sensores::temperatura() {
+        l.cpu_temp = Some(t);
+        l.cpu_temp_fonte = Some("driver PawnIO");
+    } else if let Some(t) = lhm::temp_cpu() {
         l.cpu_temp = Some(t);
         l.cpu_temp_fonte = Some("LibreHardwareMonitor");
     } else if let Some(t) = pdh::zona_termica() {

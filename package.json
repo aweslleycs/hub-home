@@ -1,6 +1,6 @@
 {
   "name": "hub-home",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Hub Home: bolinha na tela com atalhos em carrossel por categoria, WhatsApp e Instagram (Tauri 2). UI em ui/, HTML/JS puro, sem build.",
   "scripts": {

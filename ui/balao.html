@@ -21,6 +21,10 @@
   .card .site { color: var(--texto-3); font-size: 13px; }
   .card .tit { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .card .corpo { color: var(--texto-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+  .card .acoes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+  .card .acao { font: inherit; font-size: 13px; font-weight: 600; padding: 5px 12px; border-radius: 8px; border: 1px solid var(--acento); background: var(--acento); color: var(--fundo); cursor: pointer; }
+  .card .acao:hover { filter: brightness(1.08); }
+  .card .acao:focus-visible { outline: 2px solid var(--texto); outline-offset: 2px; }
   .card .x { position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; border: 0; border-radius: 8px; background: transparent; color: var(--texto-3); cursor: pointer; display: grid; place-items: center; }
   .card .x:hover { background: var(--fundo); color: var(--texto); }
   .card .x svg { width: 14px; height: 14px; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
