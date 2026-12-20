@@ -12,6 +12,7 @@
   <symbol id="i-grade" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></symbol>
   <symbol id="i-chip" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx=".8"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></symbol>
   <symbol id="i-engrenagem" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></symbol>
+  <symbol id="i-conversa" viewBox="0 0 24 24"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 3.5V17A2.5 2.5 0 0 1 4 14.5z"/><path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01" stroke-width="2.6"/></symbol>
   <symbol id="i-relogio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
   <symbol id="i-clipe" viewBox="0 0 24 24"><path d="M15.5 7.5 9 14a2 2 0 0 0 2.8 2.8l7-7a4 4 0 0 0-5.6-5.6l-7.2 7.2a6 6 0 0 0 8.5 8.5L19 15.5"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></symbol>
@@ -79,9 +80,9 @@
   <header class="topo" data-tauri-drag-region>
     <div class="marca" data-tauri-drag-region><svg class="mini-rosto" id="mini-rosto" viewBox="0 0 64 64" aria-hidden="true"></svg><strong data-tauri-drag-region>Home</strong></div>
     <nav class="abas" role="tablist" aria-label="Seções">
-      <button class="aba ativa" role="tab" aria-selected="true" data-aba="inicio">Início</button>
-      <button class="aba" role="tab" aria-selected="false" data-aba="atalhos">Atalhos</button>
-      <button class="aba" role="tab" aria-selected="false" data-aba="chat">Chat</button>
+      <button class="aba aba-fixa ativa" role="tab" aria-selected="true" data-aba="inicio" title="Início"><svg class="ic" aria-hidden="true"><use href="#i-casa"/></svg><span class="rot">Início</span></button>
+      <button class="aba aba-fixa" role="tab" aria-selected="false" data-aba="atalhos" title="Atalhos"><svg class="ic" aria-hidden="true"><use href="#i-grade"/></svg><span class="rot">Atalhos</span></button>
+      <button class="aba aba-fixa" role="tab" aria-selected="false" data-aba="chat" title="Chat"><svg class="ic" aria-hidden="true"><use href="#i-conversa"/></svg><span class="rot">Chat</span></button>
       <span class="abas-sep" aria-hidden="true"></span>
       <span id="abas-sites" class="abas-sites"></span>
     </nav>

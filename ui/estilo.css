@@ -312,6 +312,17 @@ button { cursor: pointer; }
 .abas, .topo { min-width: 0; }
 .aba-site { flex: none; }
 .topo.compacto .marca strong { display: none; }
+/* sem espaço (painel estreito, como no Instagram), as abas fixas viram ícone para os sites continuarem à vista */
+.aba-fixa .ic { display: none; }
+.topo.compacto .aba-fixa { width: 34px; padding: 0; display: grid; place-items: center; flex: none; }
+.topo.compacto .aba-fixa .ic { display: block; }
+.topo.compacto .aba-fixa .rot { display: none; }
+.topo.compacto .abas { margin-left: 2px; }
+.topo.compacto .abas-sep { margin: 0 4px; }
+.topo.compacto { gap: 6px; padding-left: 10px; }
+/* sites demais para a largura: a faixa rola com a roda e a borda esmaece para mostrar que tem mais */
+.abas-sites.rola { mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent); }
+.abas-sites.rola.fim { mask-image: linear-gradient(to left, #000 calc(100% - 22px), transparent); }
 .aba-site { width: 34px; padding: 0; display: grid; place-items: center; }
 
 /* ---------- Início ---------- */

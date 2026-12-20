@@ -51,7 +51,8 @@ async function lerApps() {
   renderAbas();
   if (!$('#v-config').hidden) renderSites();
 }
-const tamanhoDe = (aba) => TAMANHOS[aba] || (siteDe(aba) ? [siteDe(aba).w || 1060, siteDe(aba).h || 760] : TAMANHOS.atalhos);
+// site com largura própria (Instagram é estreito) nunca fica abaixo de 680 px, para a barra de abas caber
+const tamanhoDe = (aba) => TAMANHOS[aba] || (siteDe(aba) ? [Math.max(680, siteDe(aba).w || 1060), siteDe(aba).h || 760] : TAMANHOS.atalhos);
 const CDN_CAPA = (appid) => `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${appid}/library_600x900.jpg`;
 
 let dados = { versao: 1, categorias: [], bolha: null, prefs: { guardar: true }, aparencia: { tema: 'ambar', custom: {} } };
@@ -278,7 +279,14 @@ function ajustarTopo() {
   const t = $('.topo'), sites = $('#abas-sites');
   t.classList.remove('compacto');
   if (t.scrollWidth > t.clientWidth || sites.scrollWidth > sites.clientWidth) t.classList.add('compacto');
+  marcarRolagem();
 }
+function marcarRolagem() {
+  const s = $('#abas-sites');
+  s.classList.toggle('rola', s.scrollWidth > s.clientWidth + 1);
+  s.classList.toggle('fim', s.scrollLeft + s.clientWidth >= s.scrollWidth - 1);
+}
+$('#abas-sites').addEventListener('scroll', marcarRolagem, { passive: true });
 new ResizeObserver(() => ajustarTopo()).observe($('.topo'));
 $('#abas-sites').addEventListener('wheel', (e) => { const s = e.currentTarget; if (s.scrollWidth > s.clientWidth) { s.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
 

@@ -5,7 +5,7 @@
 
 window.Historico = (() => {
   const MAX = 300;
-  const TIPOS = { tudo: ['Tudo', 'relogio'], aviso: ['Avisos', 'sino'], lembrete: ['Lembretes', 'calendario'], download: ['Downloads', 'download'], jogo: ['Jogo', 'controle'], chat: ['Chat', 'chat'] };
+  const TIPOS = { tudo: ['Tudo', 'relogio'], aviso: ['Avisos', 'sino'], lembrete: ['Lembretes', 'calendario'], download: ['Downloads', 'download'], jogo: ['Jogo', 'controle'], chat: ['Chat', 'conversa'] };
   let filtro = 'tudo';
 
   const lista = () => (dados.historico ||= []);
