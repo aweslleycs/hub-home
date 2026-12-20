@@ -39,6 +39,8 @@ Todas as mudanças do Hub Home, da mais nova para a mais antiga. O formato segue
   a tarefa da temperatura é consultada pela API do Agendador, sem abrir o `schtasks`; o rosto vivo pergunta a
   posição do mouse num ritmo que se adapta (quase nada com o mouse parado ou longe); o histórico guarda o desfazer
   só das 20 últimas levas de downloads.
+- Site escondido (WhatsApp, Discord…) para de desenhar e fica com pouca memória, como uma aba em segundo plano do
+  navegador: continua recebendo mensagens e notificações.
 - Com o painel estreito (Instagram), as abas fixas viram ícone e os sites continuam à vista. O Chat tem ícone próprio.
 - Avisos feitos para o jogo (sugestão de desempenho, ping) aparecem por cima dele sem tirar o foco e não ficam
   guardados para depois.

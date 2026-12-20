@@ -126,6 +126,8 @@ fn congelar(app: &AppHandle, sim: bool) {
         let voltar: Vec<String> = if sim { Vec::new() } else { VISIVEIS.lock().map(|mut v| std::mem::take(&mut *v)).unwrap_or_default() };
         for (rotulo, wv) in app.webviews() {
             let reexibir = voltar.contains(&rotulo);
+            // site que continua escondido depois do jogo segue dormindo (memória baixa, ver dormir_site no main.rs)
+            let segue_dormindo = !sim && !reexibir && rotulo.starts_with("web-");
             let _ = wv.with_webview(move |p| unsafe {
                 let c = p.controller();
                 if sim {
@@ -138,7 +140,7 @@ fn congelar(app: &AppHandle, sim: bool) {
                     let _ = c.SetIsVisible(true);
                 }
                 if let Ok(c19) = c.CoreWebView2().and_then(|w| w.cast::<ICoreWebView2_19>()) {
-                    let nivel = if sim { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL };
+                    let nivel = if sim || segue_dormindo { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL };
                     let _ = c19.SetMemoryUsageTargetLevel(nivel);
                 }
             });

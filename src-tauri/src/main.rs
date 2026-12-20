@@ -176,14 +176,14 @@ async fn web_mostrar(app: AppHandle, nome: String, url: String, x: f64, y: f64, 
     conferir_site(&nome, &url)?;
     let rotulo = format!("web-{nome}");
     for (r, wv) in app.webviews() {
-        if r.starts_with("web-") && r != rotulo { let _ = wv.hide(); memoria_site(&wv, true); }
+        if r.starts_with("web-") && r != rotulo { let _ = wv.hide(); dormir_site(&wv, true); }
     }
     let (pos, tam) = (LogicalPosition::new(x, y), LogicalSize::new(w, h));
     if let Some(wv) = app.get_webview(&rotulo) {
         wv.set_position(pos).map_err(|e| e.to_string())?;
         wv.set_size(tam).map_err(|e| e.to_string())?;
         wv.show().map_err(|e| e.to_string())?;
-        memoria_site(&wv, false);
+        dormir_site(&wv, false);
         let _ = wv.set_focus();
         return Ok(());
     }
@@ -197,7 +197,7 @@ async fn web_preparar(app: AppHandle, nome: String, url: String) -> Result<(), S
     conferir_site(&nome, &url)?;
     if app.get_webview(&format!("web-{nome}")).is_some() { return Ok(()); }
     let wv = criar_site(&app, &nome, &url, LogicalPosition::new(6.0, 52.0), LogicalSize::new(1000.0, 700.0))?;
-    memoria_site(&wv, true);
+    dormir_site(&wv, true);
     wv.hide().map_err(|e| e.to_string())
 }
 
@@ -480,25 +480,28 @@ async fn integracao_enviar(id: String, tipo: String, publico: serde_json::Value,
 #[tauri::command]
 fn web_esconder(app: AppHandle) {
     for (r, wv) in app.webviews() {
-        if r.starts_with("web-") { let _ = wv.hide(); memoria_site(&wv, true); }
+        if r.starts_with("web-") { let _ = wv.hide(); dormir_site(&wv, true); }
     }
 }
 
-/// site escondido pede ao WebView2 o nível de memória baixo (a página continua rodando e avisando, só libera cache);
-/// ao aparecer, volta ao normal
-fn memoria_site(wv: &tauri::Webview, baixa: bool) {
+/// site escondido vira "aba em segundo plano" de verdade: invisível para o WebView2 (para de desenhar, e os timers da
+/// página desaceleram como numa aba de fundo do navegador; mensagens e notificações continuam chegando) e com o nível
+/// de memória baixo. Sem isso, a página escondida achava que estava na tela e redesenhava o tempo todo.
+fn dormir_site(wv: &tauri::Webview, dormir: bool) {
     #[cfg(windows)]
     {
         use webview2_com::Microsoft::Web::WebView2::Win32::*;
         use windows_core::Interface;
         let _ = wv.with_webview(move |p| unsafe {
-            if let Ok(c19) = p.controller().CoreWebView2().and_then(|w| w.cast::<ICoreWebView2_19>()) {
-                let _ = c19.SetMemoryUsageTargetLevel(if baixa { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL });
+            let c = p.controller();
+            let _ = c.SetIsVisible(!dormir);
+            if let Ok(c19) = c.CoreWebView2().and_then(|w| w.cast::<ICoreWebView2_19>()) {
+                let _ = c19.SetMemoryUsageTargetLevel(if dormir { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL });
             }
         });
     }
     #[cfg(not(windows))]
-    let _ = (wv, baixa);
+    let _ = (wv, dormir);
 }
 
 #[tauri::command]

@@ -207,7 +207,8 @@ Os ícones no topo abrem sites dentro do próprio painel, cada um no seu tamanho
 ## Notificações
 
 Os sites com o sino ligado ficam abertos em segundo plano (o WhatsApp e o Discord já vêm assim) e avisam mesmo
-com o painel fechado. O aviso aparece num balão ao lado da bolinha:
+com o painel fechado. Escondidos, eles não desenham nada e ficam com pouca memória, como uma aba em segundo plano
+do navegador. O aviso aparece num balão ao lado da bolinha:
 
 - **Balão:** mostra o site, a hora, quem mandou e o começo da mensagem. Até 4 avisos ficam empilhados; mensagens
   repetidas da mesma conversa não se acumulam.
