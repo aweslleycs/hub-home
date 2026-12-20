@@ -11,12 +11,21 @@ const { LogicalSize, PhysicalPosition } = TAURI?.dpi || {};
 
 const BOLHA = 80;
 const TOPO = 52;
-const TAMANHOS = { atalhos: [600, 540], whatsapp: [1060, 760], instagram: [580, 900] };
-const NOMES_SITE = { whatsapp: 'WhatsApp', instagram: 'Instagram' };
+const TAMANHOS = { inicio: [600, 680], atalhos: [600, 540] };
+// abas de sites (dá para ligar, desligar e adicionar outras em Aparência)
+const SITES_PADRAO = [
+  { id: 'whatsapp', nome: 'WhatsApp', url: 'https://web.whatsapp.com/', icone: 'chat', w: 1060, h: 760, ativo: true },
+  { id: 'instagram', nome: 'Instagram', url: 'https://www.instagram.com/', icone: 'camera', w: 580, h: 900, ativo: true },
+  { id: 'spotify', nome: 'Spotify', url: 'https://open.spotify.com/', icone: 'musica', w: 1060, h: 760, ativo: true },
+  { id: 'youtube', nome: 'YouTube', url: 'https://www.youtube.com/', icone: 'play', w: 1100, h: 760, ativo: true },
+  { id: 'notion', nome: 'Notion', url: 'https://www.notion.so/', icone: 'pagina', w: 1060, h: 780, ativo: true },
+];
+const siteDe = (id) => (dados.sites || []).find((x) => x.id === id);
+const tamanhoDe = (aba) => TAMANHOS[aba] || (siteDe(aba) ? [siteDe(aba).w || 1060, siteDe(aba).h || 760] : TAMANHOS.atalhos);
 const CDN_CAPA = (appid) => `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${appid}/library_600x900.jpg`;
 
 let dados = { versao: 1, categorias: [], bolha: null, prefs: { guardar: true }, aparencia: { tema: 'ambar', custom: {} } };
-const estado = { modo: 'bolha', aba: 'atalhos', vista: 'inicio', cat: null, fixo: false, segurar: false, bolhaPos: null, tam: TAMANHOS.atalhos };
+const estado = { modo: 'bolha', aba: 'inicio', vista: 'inicio', cat: null, fixo: false, segurar: false, bolhaPos: null, tam: TAMANHOS.atalhos };
 
 // ---------- utilidades ----------
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -81,7 +90,7 @@ async function areaMonitor() {
 }
 
 async function dimensionar() {
-  const [lw0, lh0] = TAMANHOS[estado.aba];
+  const [lw0, lh0] = tamanhoDe(estado.aba);
   if (!NO_APP) { estado.tam = [innerWidth, innerHeight]; return; }
   const a = await areaMonitor(), f = a.f;
   const lw = Math.min(lw0, Math.floor(a.w / f) - 16), lh = Math.min(lh0, Math.floor(a.h / f) - 16);
@@ -116,6 +125,7 @@ async function recolher() {
   if (estado.modo !== 'painel') return;
   estado.modo = 'fechando';
   fecharMenu();
+  window.Inicio?.sair();
   if (NO_APP) invoke('web_esconder');
   $('#painel').hidden = true;
   $('#bolha').hidden = false;
@@ -146,7 +156,7 @@ function ligarBolha() {
     salvarT = setTimeout(() => { dados.bolha = { x: payload.x, y: payload.y }; gravar(); }, 400);
   });
   W.onFocusChanged(({ payload: focado }) => {
-    if (focado || estado.modo !== 'painel' || estado.fixo || estado.segurar || estado.aba !== 'atalhos' || estado.vista === 'aparencia') return;
+    if (focado || estado.modo !== 'painel' || estado.fixo || estado.segurar || !['atalhos', 'inicio'].includes(estado.aba) || estado.vista === 'aparencia') return;
     setTimeout(async () => { if (!(await W.isFocused?.().catch(() => false)) && !estado.segurar) recolher(); }, 120);
   });
 }
@@ -172,24 +182,49 @@ async function mostrarAba(aba, inicial = false) {
     b.classList.toggle('ativa', on);
     b.setAttribute('aria-selected', on);
   }
-  $('#b-recarregar').hidden = aba === 'atalhos';
+  const site = siteDe(aba);
+  $('#b-recarregar').hidden = !site;
   if (estado.modo === 'painel' && mudou && !inicial) await dimensionar();
-  if (aba === 'atalhos') {
+  if (aba !== 'inicio') window.Inicio?.sair();
+  if (aba === 'inicio') {
     if (NO_APP) invoke('web_esconder');
-    mostrarVista(['categoria', 'importar', 'aparencia'].includes(estado.vista) ? estado.vista : 'inicio');
+    mostrarVista('casa');
+    window.Inicio?.mostrar();
+    return;
+  }
+  if (aba === 'atalhos' || !site) {
+    if (NO_APP) invoke('web_esconder');
+    mostrarVista(['categoria', 'importar'].includes(estado.vista) ? estado.vista : 'inicio');
     return;
   }
   mostrarVista('web');
-  $('#web-msg').textContent = `Carregando o ${NOMES_SITE[aba]}… Na primeira vez, entre com a sua conta: ela fica salva.`;
-  if (!NO_APP) { $('#web-msg').textContent = `No app, o ${NOMES_SITE[aba]} aparece aqui.`; return; }
+  $('#web-msg').textContent = `Carregando ${site.nome}… Na primeira vez, entre com a sua conta: ela fica salva.`;
+  if (!NO_APP) { $('#web-msg').textContent = `No app, ${site.nome} aparece aqui.`; return; }
   const [lw, lh] = estado.tam;
-  await invoke('web_mostrar', { nome: aba, x: 6, y: TOPO, w: lw - 12, h: lh - TOPO - 6 }).catch((e) => aviso(String(e), true));
+  await invoke('web_mostrar', { nome: site.id, url: site.url, x: 6, y: TOPO, w: lw - 12, h: lh - TOPO - 6 }).catch((e) => aviso(String(e), true));
 }
 
-const VISTAS = { inicio: '#v-inicio', categoria: '#v-categoria', importar: '#v-importar', aparencia: '#v-aparencia', web: '#v-web' };
+// botões das abas: Início e Atalhos fixos, sites como ícones
+function renderAbas() {
+  dados.sites ||= SITES_PADRAO.map((x) => ({ ...x }));
+  const box = $('#abas-sites');
+  box.replaceChildren(...dados.sites.filter((x) => x.ativo).map((x) => {
+    const b = el('button', { class: 'aba aba-site', role: 'tab', 'aria-selected': 'false', 'data-aba': x.id, title: x.nome, 'aria-label': x.nome }, icone(x.icone || 'globo'));
+    return b;
+  }));
+  for (const b of document.querySelectorAll('.aba')) {
+    b.onclick = () => mostrarAba(b.dataset.aba);
+    const on = b.dataset.aba === estado.aba;
+    b.classList.toggle('ativa', on);
+    b.setAttribute('aria-selected', on);
+  }
+  if (!['inicio', 'atalhos'].includes(estado.aba) && !siteDe(estado.aba)?.ativo) estado.aba = 'inicio';
+}
+
+const VISTAS = { casa: '#v-casa', inicio: '#v-inicio', categoria: '#v-categoria', importar: '#v-importar', aparencia: '#v-aparencia', web: '#v-web' };
 function mostrarVista(v) {
   for (const [k, s] of Object.entries(VISTAS)) $(s).hidden = k !== v;
-  if (v !== 'web') estado.vista = v;
+  if (v !== 'web' && v !== 'casa') estado.vista = v;
   if (v === 'inicio') renderInicio();
 }
 function comTransicao(fn) {
@@ -698,7 +733,7 @@ function ligarTeclado() {
       if (estado.modo !== 'painel') return;
       if (estado.aba === 'atalhos' && estado.vista === 'categoria') return comTransicao(() => mostrarVista('inicio'));
       if (estado.aba === 'atalhos' && estado.vista === 'importar') return voltarImportar();
-      if (estado.aba === 'atalhos' && estado.vista === 'aparencia') return mostrarVista('inicio');
+      if (estado.vista === 'aparencia') return voltarAparencia();
       return recolher();
     }
     if (estado.modo !== 'painel' || estado.aba !== 'atalhos') return;
@@ -995,6 +1030,22 @@ function renderAparencia() {
   $('#ap-fonte').value = t.fonte;
 }
 
+function voltarAparencia() {
+  if (estado.aba === 'inicio') { estado.vista = 'inicio'; mostrarAba('inicio', true); }
+  else mostrarVista('inicio');
+}
+
+// lista de abas de sites na Aparência
+function renderSites() {
+  $('#ap-sites').replaceChildren(...dados.sites.map((x, i) => {
+    const cb = el('input', { type: 'checkbox', checked: !!x.ativo, 'aria-label': `Mostrar ${x.nome}` });
+    cb.onchange = () => { x.ativo = cb.checked; if (!x.ativo && NO_APP) invoke('web_fechar', { nome: x.id }); gravar(); renderAbas(); };
+    const tirar = SITES_PADRAO.some((p) => p.id === x.id) ? el('span') : el('button', { class: 'btn-icone', title: 'Tirar da lista', 'aria-label': `Tirar ${x.nome}` }, icone('fechar'));
+    if (tirar.tagName === 'BUTTON') tirar.onclick = () => { dados.sites.splice(i, 1); if (NO_APP) invoke('web_fechar', { nome: x.id }); gravar(); renderAbas(); renderSites(); };
+    return el('label', { class: 'site-linha' }, cb, el('span', { class: 'site-ic' }, icone(x.icone || 'globo')), el('span', { class: 'site-nome' }, x.nome, el('small', {}, x.url.replace(/^https:\/\//, ''))), tirar);
+  }));
+}
+
 function ajustarRosto(k, v) {
   const c = dados.aparencia.custom;
   c.rosto = { ...(c.rosto || {}), [k]: v };
@@ -1035,12 +1086,26 @@ function ligarAparencia() {
   $('#ap-raio').addEventListener('input', (e) => ajustar('raio', +e.target.value));
   $('#ap-fonte').addEventListener('change', (e) => ajustar('fonte', e.target.value));
   $('#b-ap-limpar').onclick = () => { dados.aparencia.custom = {}; aplicarAparencia(); gravar(); renderAparencia(); };
-  $('#b-ap-voltar').onclick = () => mostrarVista('inicio');
+  $('#b-ap-voltar').onclick = voltarAparencia;
   $('#b-aparencia').onclick = async () => {
-    if (estado.aba !== 'atalhos') await mostrarAba('atalhos');
+    if (!['atalhos', 'inicio'].includes(estado.aba)) await mostrarAba('atalhos');
+    window.Inicio?.sair();
     mostrarVista('aparencia');
     renderAparencia();
+    renderSites();
   };
+  $('#f-site').addEventListener('submit', (e) => {
+    e.preventDefault();
+    let url = $('#site-url').value.trim(), nome = $('#site-nome').value.trim();
+    if (!/^https?:\/\//.test(url)) url = `https://${url}`;
+    url = url.replace(/^http:/, 'https:');
+    try { new URL(url); } catch { return aviso('Endereço inválido', true); }
+    if (!nome) nome = new URL(url).hostname.replace(/^www\./, '').split('.')[0];
+    const id = `s${novoId()}`;
+    dados.sites.push({ id, nome, url, icone: 'globo', w: 1060, h: 760, ativo: true });
+    $('#site-url').value = ''; $('#site-nome').value = '';
+    gravar(); renderAbas(); renderSites();
+  });
 }
 
 // ---------- exemplo para o navegador ----------
@@ -1069,10 +1134,12 @@ async function iniciar() {
   ligarCarrossel();
   ligarTeclado();
   ligarSoltar();
-  for (const b of document.querySelectorAll('.aba')) b.onclick = () => mostrarAba(b.dataset.aba);
+  renderAbas();
+  window.Inicio?.iniciar();
   $('#b-fechar').onclick = recolher;
   $('#b-fixar').onclick = () => { estado.fixo = !estado.fixo; $('#b-fixar').setAttribute('aria-pressed', estado.fixo); aviso(estado.fixo ? 'Fica aberto até você recolher' : 'Recolhe ao clicar fora'); };
   $('#b-recarregar').onclick = () => NO_APP && invoke('web_recarregar', { nome: estado.aba });
+  if (!NO_APP && location.hash === '#painel') estado.aba = 'inicio';
   $('#b-voltar').onclick = () => comTransicao(() => mostrarVista('inicio'));
   $('#b-importar').onclick = () => abrirImportar(null);
   $('#b-steam').onclick = importarSteam;

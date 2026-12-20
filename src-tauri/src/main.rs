@@ -3,6 +3,7 @@
 // mostradas por cima da área de conteúdo quando a aba delas está aberta. Elas não têm acesso a nenhum comando.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod extras;
 mod sistema;
 
 use std::fs;
@@ -17,7 +18,6 @@ use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_opener::OpenerExt;
 
 const BOLHA: f64 = 80.0;
-const SITES: &[(&str, &str)] = &[("whatsapp", "https://web.whatsapp.com/"), ("instagram", "https://www.instagram.com/")];
 
 fn pasta(app: &AppHandle) -> PathBuf {
     let p = app.path().app_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("hub-casa"));
@@ -127,8 +127,10 @@ fn pasta_guardados(app: AppHandle) -> String {
 // ---------- abas com site (WhatsApp, Instagram) ----------
 // async: criar webview num comando síncrono trava no Windows
 #[tauri::command]
-async fn web_mostrar(app: AppHandle, nome: String, x: f64, y: f64, w: f64, h: f64) -> Result<(), String> {
-    let url = SITES.iter().find(|(n, _)| *n == nome).map(|(_, u)| *u).ok_or("site desconhecido")?;
+async fn web_mostrar(app: AppHandle, nome: String, url: String, x: f64, y: f64, w: f64, h: f64) -> Result<(), String> {
+    if !url.starts_with("https://") { return Err("o endereço precisa começar com https://".into()); }
+    if !nome.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') { return Err("nome de aba inválido".into()); }
+    let url = url.as_str();
     let rotulo = format!("web-{nome}");
     for (r, wv) in app.webviews() {
         if r.starts_with("web-") && r != rotulo { let _ = wv.hide(); }
@@ -151,6 +153,38 @@ async fn web_mostrar(app: AppHandle, nome: String, x: f64, y: f64, w: f64, h: f6
         });
     janela.add_child(wb, pos, tam).map_err(|e| e.to_string())?;
     Ok(())
+}
+
+/// fecha a aba de site de vez (ao remover um site da lista)
+#[tauri::command]
+fn web_fechar(app: AppHandle, nome: String) {
+    if let Some(wv) = app.get_webview(&format!("web-{nome}")) { let _ = wv.close(); }
+}
+
+// ---------- Início: mídia, mais usados, Notion ----------
+#[tauri::command]
+async fn midia_info(com_capa: bool) -> Option<extras::Midia> {
+    extras::midia_info(com_capa)
+}
+
+#[tauri::command]
+async fn midia_acao(acao: String) -> bool {
+    extras::midia_acao(acao)
+}
+
+#[tauri::command]
+fn mais_usados(estado: tauri::State<std::sync::Arc<extras::EstadoUso>>) -> Vec<extras::Programa> {
+    estado.mais_usados(10)
+}
+
+#[tauri::command]
+async fn notion_token(token: Option<String>) -> Result<bool, String> {
+    extras::notion_token(token)
+}
+
+#[tauri::command]
+async fn notion_enviar(pagina: String, titulo: String, texto: String) -> Result<(), String> {
+    extras::notion_enviar(&pagina, &titulo, &texto)
 }
 
 #[tauri::command]
@@ -202,10 +236,12 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| mostrar(app)))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .invoke_handler(tauri::generate_handler![
             dados_ler, dados_gravar, abrir, area_de_trabalho, instalados, descrever, copiar_capa, steam_jogos, steam_capa, icone, guardar, guardar_admin, devolver,
-            pasta_guardados, web_mostrar, web_esconder, web_recarregar
+            pasta_guardados, web_mostrar, web_esconder, web_recarregar, web_fechar, midia_info, midia_acao,
+            mais_usados, notion_token, notion_enviar
         ])
         .setup(|app| {
             let abrir_m = MenuItem::with_id(app, "abrir", "Abrir o Hub Casa", true, None::<&str>)?;
@@ -230,6 +266,18 @@ fn main() {
                 .build(app)?;
             if !cfg!(debug_assertions) { let _ = app.autolaunch().enable(); }
             criar_janela(app)?;
+            // tempo de uso dos programas: só neste PC, para montar os "mais usados" do Início
+            let uso = std::sync::Arc::new(extras::EstadoUso::abrir(&pasta(app.handle())));
+            app.manage(uso.clone());
+            std::thread::spawn(move || {
+                let mut voltas = 0u32;
+                loop {
+                    std::thread::sleep(std::time::Duration::from_secs(15));
+                    if let Some(exe) = extras::em_foco() { uso.somar(&exe, 15.0); }
+                    voltas += 1;
+                    if voltas % 20 == 0 { uso.salvar(); }
+                }
+            });
             Ok(())
         })
         .on_window_event(|w, e| {

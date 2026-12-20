@@ -1,0 +1,382 @@
+'use strict';
+// Hub Casa: aba Início. Saudação, previsão do tempo (Open-Meteo, sem chave), o que está tocando, programas mais usados
+// (tempo de uso medido pelo app), lembretes e agenda com aviso do Windows, e notas (com envio opcional ao Notion).
+// Usa as funções globais do app.js ($, el, icone, invoke, dados, gravar, aviso...), chamadas só depois de ele carregar.
+
+window.Inicio = (() => {
+  let timerMidia = 0, chaveMidia = '', diaSel = null, notionOk = false;
+  const pad = (n) => String(n).padStart(2, '0');
+  const dataLocal = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const deData = (s) => { const [a, m, d] = s.split('-').map(Number); return new Date(a, m - 1, d); };
+
+  function garantir() {
+    dados.notas ||= [];
+    dados.lembretes ||= [];
+    dados.agenda ||= [];
+    dados.notion ||= {};
+  }
+
+  // ---------- previsão do tempo ----------
+  const TEMPO = [
+    [[0], 'Céu limpo', 'sol'], [[1, 2], 'Poucas nuvens', 'solnuvem'], [[3], 'Nublado', 'nuvem'], [[45, 48], 'Neblina', 'neblina'],
+    [[51, 53, 55, 56, 57], 'Garoa', 'chuva'], [[61, 63, 65, 66, 67], 'Chuva', 'chuva'], [[80, 81, 82], 'Pancadas de chuva', 'chuva'],
+    [[71, 73, 75, 77, 85, 86], 'Neve', 'neve'], [[95, 96, 99], 'Tempestade', 'raio'],
+  ];
+  const tempoDe = (cod, dia = 1) => {
+    const t = TEMPO.find(([c]) => c.includes(cod)) || [[], '—', 'nuvem'];
+    return { nome: t[1], ic: t[2] === 'sol' && !dia ? 'lua' : t[2] };
+  };
+
+  async function atualizarTempo(forcar = false) {
+    const c = dados.tempo;
+    const btn = $('#c-tempo');
+    if (!c?.lat) {
+      btn.replaceChildren(icone('sol'), el('strong', {}, '—'), el('span', {}, 'Definir cidade'));
+      $('#c-dias').replaceChildren();
+      return;
+    }
+    if (!forcar && c.cache && Date.now() - c.cache.em < 30 * 60_000) return desenharTempo(c.cache.d);
+    try {
+      const u = `https://api.open-meteo.com/v1/forecast?latitude=${c.lat}&longitude=${c.lon}&current=temperature_2m,apparent_temperature,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=4`;
+      const d = await (await fetch(u)).json();
+      c.cache = { em: Date.now(), d };
+      gravar();
+      desenharTempo(d);
+    } catch {
+      if (c.cache) desenharTempo(c.cache.d);
+      else btn.replaceChildren(icone('nuvem'), el('strong', {}, '—'), el('span', {}, 'Sem conexão'));
+    }
+  }
+
+  function desenharTempo(d) {
+    const t = tempoDe(d.current.weather_code, d.current.is_day);
+    $('#c-tempo').replaceChildren(icone(t.ic), el('strong', { class: 'num' }, `${Math.round(d.current.temperature_2m)}°`),
+      el('span', {}, `${t.nome} · ${dados.tempo.nome}`));
+    $('#c-tempo').title = `Sensação de ${Math.round(d.current.apparent_temperature)}°. Clique para trocar a cidade.`;
+    $('#c-dias').replaceChildren(...d.daily.time.map((dia, i) => {
+      const td = tempoDe(d.daily.weather_code[i]);
+      const nome = i === 0 ? 'Hoje' : i === 1 ? 'Amanhã' : deData(dia).toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
+      const chuva = d.daily.precipitation_probability_max[i];
+      return el('div', { class: 'dia', title: `${td.nome}${chuva ? `, ${chuva}% de chance de chuva` : ''}` }, icone(td.ic),
+        el('b', {}, nome, chuva >= 30 ? el('span', { class: 'chuva num' }, ` ${chuva}%`) : null),
+        el('span', { class: 'num' }, `${Math.round(d.daily.temperature_2m_max[i])}° / ${Math.round(d.daily.temperature_2m_min[i])}°`));
+    }));
+  }
+
+  let buscaT;
+  function ligarCidade() {
+    $('#c-tempo').onclick = () => { const f = $('#c-cidade'); f.hidden = !f.hidden; if (!f.hidden) $('#c-cidade-q').focus(); };
+    $('#c-cidade').addEventListener('submit', (e) => e.preventDefault());
+    $('#c-cidade-q').addEventListener('input', (e) => {
+      clearTimeout(buscaT);
+      const q = e.target.value.trim();
+      if (q.length < 2) return $('#c-cidades').replaceChildren();
+      buscaT = setTimeout(async () => {
+        try {
+          const r = await (await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=pt`)).json();
+          $('#c-cidades').replaceChildren(...(r.results || []).map((x) => {
+            const b = el('button', { type: 'button' }, x.name, el('small', {}, [x.admin1, x.country].filter(Boolean).join(', ')));
+            b.onclick = () => {
+              dados.tempo = { nome: x.name, lat: x.latitude, lon: x.longitude };
+              $('#c-cidade').hidden = true; $('#c-cidade-q').value = ''; $('#c-cidades').replaceChildren();
+              gravar(); atualizarTempo(true);
+            };
+            return b;
+          }));
+          if (!r.results?.length) $('#c-cidades').replaceChildren(el('p', { class: 'vazio-casa' }, 'Nenhuma cidade com esse nome.'));
+        } catch { $('#c-cidades').replaceChildren(el('p', { class: 'vazio-casa' }, 'Sem conexão.')); }
+      }, 300);
+    });
+  }
+
+  // ---------- tocando agora (controle de mídia do Windows) ----------
+  const nomeApp = (id) => {
+    const l = id.toLowerCase();
+    if (l.includes('spotify')) return 'Spotify';
+    if (l.includes('chrome')) return 'Chrome';
+    if (l.includes('msedge') || l.includes('edge')) return 'Edge';
+    if (l.includes('brave')) return 'Brave';
+    if (l.includes('firefox')) return 'Firefox';
+    if (l.includes('hub-casa') || l.includes('hubcasa')) return 'Hub Casa';
+    return id.split(/[\\!.]/).filter(Boolean).slice(-2, -1)[0] || '';
+  };
+  async function lerMidia() {
+    if (!NO_APP) return;
+    const m = await invoke('midia_info', { comCapa: false }).catch(() => null);
+    const box = $('#c-midia');
+    if (!m) { box.hidden = true; chaveMidia = ''; return; }
+    box.hidden = false;
+    const chave = `${m.titulo}|${m.artista}`;
+    if (chave !== chaveMidia) {
+      chaveMidia = chave;
+      $('#c-m-titulo').textContent = m.titulo;
+      const app = nomeApp(m.app);
+      $('#c-m-artista').textContent = [m.artista, app].filter(Boolean).join(' · ');
+      $('#c-capa').src = '';
+      invoke('midia_info', { comCapa: true }).then((c) => { if (c?.capa && `${c.titulo}|${c.artista}` === chaveMidia) $('#c-capa').src = c.capa; }).catch(() => {});
+    }
+    $('#c-m-tocar').querySelector('use').setAttribute('href', m.tocando ? '#i-pausar' : '#i-tocar');
+  }
+  function comecarMidia() {
+    clearInterval(timerMidia);
+    lerMidia();
+    timerMidia = setInterval(lerMidia, 2500);
+  }
+
+  // ---------- mais usados ----------
+  async function carregarUsados() {
+    const box = $('#c-usados');
+    let lista = NO_APP ? await invoke('mais_usados').catch(() => []) : [];
+    if (!lista.length) {
+      // ainda sem medição: usa o que foi aberto pelo Hub
+      lista = todosItens().map(({ it }) => it).filter((it) => it.usos).sort((a, b) => b.usos - a.usos).slice(0, 10)
+        .map((it) => ({ item: it, nome: it.nome }));
+    }
+    if (!lista.length) {
+      box.replaceChildren(el('p', { class: 'vazio-casa', style: 'grid-column: 1 / -1' }, 'Use o PC normalmente: os programas que você mais usa aparecem aqui.'));
+      return;
+    }
+    box.replaceChildren(...lista.map((p) => {
+      const fig = p.item ? miniatura(p.item) : el('div', { class: 'sem-icone' }, (p.nome[0] || '?').toUpperCase());
+      const b = el('button', { class: 'usado', title: p.minutos != null ? `${p.nome}: ${tempoUso(p.minutos)} recentemente` : p.nome }, fig, el('span', {}, p.nome));
+      b.onclick = () => (p.item ? lancar(p.item) : abrirExe(p));
+      if (p.exe && NO_APP) invoke('icone', { caminho: p.exe }).then((ic) => { if (ic) { const im = el('img', { alt: '', src: src(ic) }); fig.replaceWith(im); } }).catch(() => {});
+      return b;
+    }));
+  }
+  const tempoUso = (m) => (m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`);
+  async function abrirExe(p) {
+    try { await invoke('abrir', { alvo: p.exe }); aviso(`Abrindo ${p.nome}`); if (!estado.fixo) setTimeout(recolher, 420); }
+    catch (e) { aviso(`${p.nome}: ${e}`, true); }
+  }
+
+  // ---------- avisos do Windows ----------
+  async function notificar(titulo, corpo) {
+    if (!NO_APP || !TAURI.notification) return aviso(`${titulo}: ${corpo}`);
+    try {
+      const n = TAURI.notification;
+      if (!(await n.isPermissionGranted())) await n.requestPermission();
+      n.sendNotification({ title: titulo, body: corpo });
+    } catch { aviso(`${titulo}: ${corpo}`); }
+  }
+
+  function vigiar() {
+    const agora = Date.now();
+    let mudou = false;
+    for (const l of dados.lembretes || []) {
+      if (l.quando && !l.feito && !l.avisado && new Date(l.quando).getTime() <= agora) {
+        l.avisado = true; mudou = true;
+        notificar('Lembrete', l.texto);
+      }
+    }
+    for (const a of dados.agenda || []) {
+      if (!a.hora || a.avisado) continue;
+      const t = new Date(`${a.data}T${a.hora}`).getTime();
+      if (t - 15 * 60_000 <= agora && t > agora - 60 * 60_000) {
+        a.avisado = true; mudou = true;
+        notificar(`Agenda · ${a.hora}`, a.titulo);
+      }
+    }
+    if (mudou) { gravar(); if (!$('#v-casa').hidden) { renderLembretes(); renderAgenda(); } }
+  }
+
+  // ---------- lembretes ----------
+  const quandoTexto = (iso) => {
+    const d = new Date(iso), hoje = dataLocal(), amanha = dataLocal(new Date(Date.now() + 86_400_000));
+    const hora = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    const dia = dataLocal(d);
+    if (dia === hoje) return `hoje ${hora}`;
+    if (dia === amanha) return `amanhã ${hora}`;
+    return `${d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' }).replace('.', '')} ${hora}`;
+  };
+  function renderLembretes() {
+    const box = $('#c-lembretes');
+    const lista = [...dados.lembretes].sort((a, b) => (a.feito - b.feito) || ((a.quando || '9') < (b.quando || '9') ? -1 : 1));
+    const pendentes = lista.filter((l) => !l.feito).length;
+    $('#c-n-lemb').textContent = pendentes ? `${pendentes} pendente${pendentes === 1 ? '' : 's'}` : '';
+    if (!lista.length) return box.replaceChildren(el('li', { class: 'vazio-casa', style: 'display:block' }, 'Nada para lembrar. Com data e hora, o Windows te avisa.'));
+    box.replaceChildren(...lista.map((l) => {
+      const cb = el('input', { type: 'checkbox', checked: !!l.feito, 'aria-label': `Feito: ${l.texto}` });
+      cb.onchange = () => { l.feito = cb.checked; gravar(); renderLembretes(); };
+      const atrasado = l.quando && !l.feito && new Date(l.quando) < new Date();
+      const tirar = el('button', { class: 'btn-icone', title: 'Apagar', 'aria-label': `Apagar ${l.texto}` }, icone('lixo'));
+      tirar.onclick = () => { dados.lembretes.splice(dados.lembretes.indexOf(l), 1); gravar(); renderLembretes(); };
+      return el('li', { class: l.feito ? 'feito' : null }, cb, el('span', { class: 'txt' }, l.texto),
+        el('span', { class: `quando${atrasado ? ' atrasado' : ''}` }, l.quando ? quandoTexto(l.quando) : ''), tirar);
+    }));
+  }
+
+  // ---------- agenda ----------
+  function renderSemana() {
+    const hoje = new Date();
+    const dias = Array.from({ length: 7 }, (_, i) => new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() + i));
+    const com = new Set(dados.agenda.map((a) => a.data));
+    $('#c-semana').replaceChildren(...dias.map((d, i) => {
+      const iso = dataLocal(d);
+      const b = el('button', { type: 'button', class: [i === 0 ? 'hoje' : '', diaSel === iso ? 'sel' : ''].join(' ').trim() || null, title: d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }) },
+        el('small', {}, d.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')), el('b', { class: 'num' }, String(d.getDate())), el('i', { class: com.has(iso) ? 'tem' : null }));
+      b.onclick = () => { diaSel = diaSel === iso ? null : iso; $('#c-ag-data').value = diaSel || dataLocal(); renderAgenda(); };
+      return b;
+    }));
+  }
+  function renderAgenda() {
+    renderSemana();
+    const hoje = dataLocal();
+    // apaga compromissos com mais de 7 dias
+    const limite = dataLocal(new Date(Date.now() - 7 * 86_400_000));
+    const antes = dados.agenda.length;
+    dados.agenda = dados.agenda.filter((a) => a.data >= limite);
+    if (dados.agenda.length !== antes) gravar();
+    const lista = dados.agenda.filter((a) => (diaSel ? a.data === diaSel : a.data >= hoje))
+      .sort((a, b) => (a.data + (a.hora || '99')).localeCompare(b.data + (b.hora || '99'))).slice(0, 20);
+    const box = $('#c-agenda');
+    if (!lista.length) return box.replaceChildren(el('li', { class: 'vazio-casa', style: 'display:block' }, diaSel ? 'Nada marcado nesse dia.' : 'Nenhum compromisso pela frente.'));
+    const itens = [];
+    let ultimoDia = '';
+    for (const a of lista) {
+      if (a.data !== ultimoDia) {
+        ultimoDia = a.data;
+        const d = deData(a.data);
+        const longo = d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+        const rot = a.data === hoje ? 'Hoje' : a.data === dataLocal(new Date(Date.now() + 86_400_000)) ? 'Amanhã' : longo[0].toUpperCase() + longo.slice(1);
+        itens.push(el('li', { style: 'display:block;padding:0' }, el('span', { class: 'dia-tit' }, rot)));
+      }
+      const tirar = el('button', { class: 'btn-icone', title: 'Apagar', 'aria-label': `Apagar ${a.titulo}` }, icone('lixo'));
+      tirar.onclick = () => { dados.agenda.splice(dados.agenda.indexOf(a), 1); gravar(); renderAgenda(); };
+      itens.push(el('li', { class: 'ag' }, el('span', { class: 'hora' }, a.hora || 'dia todo'), el('span', { class: 'txt' }, a.titulo), el('span'), tirar));
+    }
+    box.replaceChildren(...itens);
+  }
+
+  // ---------- notas ----------
+  function renderNotas() {
+    const box = $('#c-notas');
+    if (!dados.notas.length) return box.replaceChildren(el('p', { class: 'vazio-casa', style: 'grid-column: 1 / -1' }, 'Sem notas. Crie uma para anotar rápido.'));
+    box.replaceChildren(...[...dados.notas].sort((a, b) => b.editado - a.editado).map((n) => {
+      const ta = el('textarea', { 'aria-label': 'Nota', placeholder: 'Escreva…', spellcheck: 'true' });
+      ta.value = n.texto;
+      ta.addEventListener('input', () => { n.texto = ta.value; n.editado = Date.now(); gravar(); });
+      ta.addEventListener('keydown', (e) => e.stopPropagation());
+      const acoes = el('div', { class: 'nota-acoes' });
+      if (notionOk) {
+        const env = el('button', { class: 'btn-icone', title: 'Enviar ao Notion', 'aria-label': 'Enviar ao Notion' }, icone('enviar'));
+        env.onclick = () => enviarNotion(n, env);
+        acoes.append(env);
+      }
+      const tirar = el('button', { class: 'btn-icone', title: 'Apagar', 'aria-label': 'Apagar nota' }, icone('lixo'));
+      tirar.onclick = () => {
+        if (n.texto.trim() && !tirar.dataset.certeza) { tirar.dataset.certeza = '1'; tirar.title = 'Clique de novo para apagar'; aviso('Clique de novo para apagar a nota'); setTimeout(() => delete tirar.dataset.certeza, 3000); return; }
+        dados.notas.splice(dados.notas.indexOf(n), 1); gravar(); renderNotas();
+      };
+      acoes.append(tirar);
+      const quando = new Date(n.editado).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' }).replace('.', '');
+      return el('div', { class: 'nota-card' }, ta, el('span', { class: 'nota-data' }, quando), acoes);
+    }));
+  }
+
+  async function enviarNotion(n, botao) {
+    if (!n.texto.trim()) return aviso('Nota vazia', true);
+    botao.disabled = true;
+    const [titulo, ...resto] = n.texto.trim().split('\n');
+    try {
+      await invoke('notion_enviar', { pagina: dados.notion.pagina, titulo, texto: resto.join('\n').trim() });
+      aviso('Nota enviada ao Notion');
+    } catch (e) { aviso(String(e), true); }
+    botao.disabled = false;
+  }
+
+  async function estadoNotion() {
+    notionOk = NO_APP ? !!(await invoke('notion_token', { token: null }).catch(() => false)) && !!dados.notion.pagina : false;
+    $('#c-notion-txt').textContent = notionOk ? 'Notion conectado' : 'Notion';
+    $('#c-notion-sair').hidden = !notionOk;
+    $('#c-notion-pag').value = dados.notion.pagina || '';
+  }
+
+  function ligarNotion() {
+    $('#c-notion').onclick = () => { const f = $('#c-notion-cfg'); f.hidden = !f.hidden; };
+    $('#c-notion-cfg').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!NO_APP) return aviso('No app, isto conecta ao Notion.');
+      const token = $('#c-notion-token').value.trim(), pagina = $('#c-notion-pag').value.trim();
+      if (!pagina) return aviso('Cole o link da página do Notion', true);
+      try {
+        if (token) await invoke('notion_token', { token });
+        dados.notion.pagina = pagina; gravar();
+        $('#c-notion-token').value = '';
+        await estadoNotion();
+        if (!notionOk) return aviso('Falta o token da integração', true);
+        $('#c-notion-cfg').hidden = true;
+        renderNotas();
+        aviso('Notion conectado: cada nota ganha o botão de enviar');
+      } catch (err) { aviso(String(err), true); }
+    });
+    $('#c-notion-sair').onclick = async () => {
+      await invoke('notion_token', { token: '' }).catch(() => {});
+      await estadoNotion(); renderNotas();
+      aviso('Notion desconectado');
+    };
+  }
+
+  // ---------- montagem ----------
+  function saudar() {
+    const h = new Date().getHours();
+    $('#c-saudacao').textContent = h < 5 ? 'Boa noite' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
+    $('#c-data').textContent = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+  }
+
+  function iniciar() {
+    garantir();
+    ligarCidade();
+    ligarNotion();
+    // segura o painel aberto enquanto um seletor de data/hora do Windows estiver aberto
+    for (const id of ['#c-lemb-quando', '#c-ag-data', '#c-ag-hora']) {
+      $(id).addEventListener('focus', () => (estado.segurar = true));
+      $(id).addEventListener('blur', () => (estado.segurar = false));
+    }
+    $('#c-f-lemb').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const texto = $('#c-lemb-txt').value.trim();
+      if (!texto) return;
+      const q = $('#c-lemb-quando').value;
+      dados.lembretes.push({ id: novoId(), texto, quando: q ? new Date(q).toISOString() : null, feito: false, avisado: false });
+      $('#c-lemb-txt').value = ''; $('#c-lemb-quando').value = '';
+      gravar(); renderLembretes();
+    });
+    $('#c-f-agenda').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const titulo = $('#c-ag-titulo').value.trim(), data = $('#c-ag-data').value || dataLocal();
+      if (!titulo) return;
+      dados.agenda.push({ id: novoId(), titulo, data, hora: $('#c-ag-hora').value || null, avisado: false });
+      $('#c-ag-titulo').value = ''; $('#c-ag-hora').value = '';
+      gravar(); renderAgenda();
+    });
+    $('#c-nova-nota').onclick = () => {
+      dados.notas.push({ id: novoId(), texto: '', criado: Date.now(), editado: Date.now() });
+      gravar(); renderNotas();
+      $('#c-notas textarea')?.focus();
+    };
+    for (const b of document.querySelectorAll('[data-midia]')) {
+      b.onclick = async () => { await invoke('midia_acao', { acao: b.dataset.midia }).catch(() => {}); setTimeout(lerMidia, 350); };
+    }
+    for (const id of ['#c-lemb-txt', '#c-ag-titulo', '#c-cidade-q', '#c-notion-token', '#c-notion-pag']) $(id).addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
+    estadoNotion();
+    vigiar();
+    setInterval(vigiar, 20_000); // roda sempre, mesmo com o painel recolhido
+  }
+
+  function mostrar() {
+    garantir();
+    saudar();
+    $('#c-ag-data').value ||= dataLocal();
+    atualizarTempo();
+    comecarMidia();
+    carregarUsados();
+    renderLembretes();
+    renderAgenda();
+    estadoNotion().then(renderNotas);
+  }
+
+  function sair() { clearInterval(timerMidia); timerMidia = 0; }
+
+  return { iniciar, mostrar, sair };
+})();

@@ -1,14 +1,24 @@
 # Hub Casa
 
 Bolinha na tela (irmã do Hub do trabalho, em âmbar) para tirar a bagunça da área de trabalho.
-Clique nela e abre um painel com três abas:
+Clique nela e abre um painel. A primeira aba é o **Início**:
+
+- saudação, previsão do tempo da sua cidade (Open-Meteo, sem cadastro) e dos próximos 3 dias;
+- **tocando agora**: o que estiver tocando no PC (Spotify, YouTube no navegador...), com capa e controles;
+- **mais usados**: o app mede quanto tempo cada programa fica em primeiro plano (só no seu PC, sem contar o tempo
+  parado) e monta a lista sozinho, conforme você usa. Antes de ter medição, usa o que foi aberto pelo Hub;
+- **lembretes** (com data e hora, o Windows avisa), **agenda** (semana à vista, avisa 15 min antes) e **notas**;
+- **Notion**: conecte uma integração interna e cada nota ganha o botão de enviar para uma página sua. O token fica no
+  Gerenciador de Credenciais do Windows.
+
+Depois vêm as outras abas:
 
 - **Atalhos**: categorias (Jogos, Navegadores, Programas e as que você criar). Clique numa categoria e ela abre um
   carrossel: gire com a roda do mouse, arrastando ou com ← →, e Enter ou clique no item do meio abre o programa.
   Digitar uma letra pula para o item com aquela inicial. Clique direito edita (renomear, trocar capa, mover de
   categoria, reordenar, tirar).
-- **WhatsApp**: o WhatsApp Web dentro do painel. Entra uma vez com o QR code e fica salvo.
-- **Instagram**: o Instagram no formato de celular, para rolar o feed. Entra uma vez e fica salvo.
+- **Sites** (ícones no topo): WhatsApp, Instagram (formato de celular), Spotify (toca dentro do app), YouTube e
+  Notion. O login de cada um fica salvo. Em Aparência dá para desligar qualquer um e adicionar outros sites.
 
 ## Aparência (botão de paleta no topo)
 
@@ -25,9 +35,9 @@ A fonte do tema Pixel (Pixelify Sans, licença OFL) vai junto no app, em `ui/fon
 
 ## De onde vêm os atalhos
 
-- **Instalados**: a mesma lista do Menu Iniciar (programas, apps da Microsoft Store, jogos da Steam, Riot,
-  Battle.net, Epic, Ubisoft...). Vem agrupada pela categoria sugerida, com as ferramentas do Windows no fim. Nada vem
-  marcado: você escolhe o que entra.
+- **Instalados**: a mesma lista do Menu Iniciar (programas, apps da Microsoft Store, jogos), mais os jogos da Epic.
+  Jogos são reconhecidos pela pasta de instalação (Steam, Riot, Epic, Battle.net, Ubisoft, EA, Xbox...). Vem agrupada
+  pela categoria sugerida, com as ferramentas do Windows no fim. Nada vem marcado: você escolhe o que entra.
 - **Steam**: adiciona de uma vez todos os jogos instalados na Steam, com a capa.
 - **Arrastar e soltar**: solte arquivos ou atalhos em cima da bolinha (ou no painel fixado). Se vierem da área de
   trabalho, dá para tirá-los de lá: vão para `%APPDATA%\dev.hubcasa.app\guardados`, e tirar do Hub devolve o atalho

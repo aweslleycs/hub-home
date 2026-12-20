@@ -1,0 +1,260 @@
+// Hub Casa: o que está tocando (controles de mídia do Windows), tempo de uso dos programas e Notion.
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+// ---------- mídia: o mesmo controle do Windows que aparece no volume (Spotify, YouTube no navegador...) ----------
+#[derive(Serialize, Default)]
+pub struct Midia {
+    titulo: String,
+    artista: String,
+    app: String,
+    tocando: bool,
+    capa: Option<String>,
+}
+
+#[cfg(windows)]
+fn com_mta<T: Send + 'static>(f: impl FnOnce() -> Option<T> + Send + 'static) -> Option<T> {
+    std::thread::spawn(move || unsafe {
+        use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let r = f();
+        CoUninitialize();
+        r
+    })
+    .join()
+    .ok()
+    .flatten()
+}
+
+#[cfg(windows)]
+pub fn midia_info(com_capa: bool) -> Option<Midia> {
+    com_mta(move || {
+        use windows::Media::Control::{
+            GlobalSystemMediaTransportControlsSessionManager as Gerente,
+            GlobalSystemMediaTransportControlsSessionPlaybackStatus as Estado,
+        };
+        let g = Gerente::RequestAsync().ok()?.get().ok()?;
+        let s = g.GetCurrentSession().ok()?;
+        let p = s.TryGetMediaPropertiesAsync().ok()?.get().ok()?;
+        let titulo = p.Title().ok()?.to_string();
+        if titulo.is_empty() { return None; }
+        let tocando = s.GetPlaybackInfo().ok().and_then(|i| i.PlaybackStatus().ok()).map(|e| e == Estado::Playing).unwrap_or(false);
+        let capa = if com_capa { p.Thumbnail().ok().and_then(|t| ler_imagem(&t)) } else { None };
+        Some(Midia {
+            titulo,
+            artista: p.Artist().map(|a| a.to_string()).unwrap_or_default(),
+            app: s.SourceAppUserModelId().map(|a| a.to_string()).unwrap_or_default(),
+            tocando,
+            capa,
+        })
+    })
+}
+
+#[cfg(windows)]
+fn ler_imagem(r: &windows::Storage::Streams::IRandomAccessStreamReference) -> Option<String> {
+    use base64::Engine;
+    use windows::Storage::Streams::DataReader;
+    let st = r.OpenReadAsync().ok()?.get().ok()?;
+    let n = st.Size().ok()? as u32;
+    if n == 0 { return None; }
+    let leitor = DataReader::CreateDataReader(&st).ok()?;
+    leitor.LoadAsync(n).ok()?.get().ok()?;
+    let mut buf = vec![0u8; n as usize];
+    leitor.ReadBytes(&mut buf).ok()?;
+    let tipo = if buf.starts_with(&[0x89, b'P']) { "png" } else { "jpeg" };
+    Some(format!("data:image/{tipo};base64,{}", base64::engine::general_purpose::STANDARD.encode(buf)))
+}
+
+#[cfg(windows)]
+pub fn midia_acao(acao: String) -> bool {
+    com_mta(move || {
+        use windows::Media::Control::GlobalSystemMediaTransportControlsSessionManager as Gerente;
+        let s = Gerente::RequestAsync().ok()?.get().ok()?.GetCurrentSession().ok()?;
+        let op = match acao.as_str() {
+            "tocar" => s.TryTogglePlayPauseAsync(),
+            "proxima" => s.TrySkipNextAsync(),
+            "anterior" => s.TrySkipPreviousAsync(),
+            _ => return None,
+        };
+        op.ok()?.get().ok()
+    })
+    .unwrap_or(false)
+}
+
+#[cfg(not(windows))]
+pub fn midia_info(_: bool) -> Option<Midia> { None }
+#[cfg(not(windows))]
+pub fn midia_acao(_: String) -> bool { false }
+
+// ---------- tempo de uso: qual programa está em primeiro plano, a cada 15 s (só no seu PC) ----------
+const IGNORAR: &[&str] = &[
+    "explorer.exe", "hub-casa.exe", "applicationframehost.exe", "lockapp.exe", "searchhost.exe", "shellexperiencehost.exe",
+    "startmenuexperiencehost.exe", "textinputhost.exe", "searchapp.exe", "systemsettings.exe", "taskmgr.exe", "dwm.exe",
+    "rundll32.exe", "consent.exe", "openwith.exe", "widgets.exe", "shellhost.exe",
+];
+
+#[derive(Serialize, Deserialize, Default)]
+pub struct Uso {
+    dia: u64,
+    /// exe -> segundos (com esquecimento de 15% por dia, para valer o uso recente)
+    segundos: HashMap<String, f64>,
+    nomes: HashMap<String, String>,
+}
+
+pub struct EstadoUso {
+    pub uso: Mutex<Uso>,
+    arquivo: PathBuf,
+}
+
+#[derive(Serialize)]
+pub struct Programa {
+    exe: String,
+    nome: String,
+    minutos: u32,
+}
+
+fn hoje() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() / 86_400).unwrap_or(0)
+}
+
+impl EstadoUso {
+    pub fn abrir(pasta: &Path) -> Self {
+        let arquivo = pasta.join("uso.json");
+        let uso = fs::read_to_string(&arquivo).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        EstadoUso { uso: Mutex::new(uso), arquivo }
+    }
+    pub fn somar(&self, exe: &str, seg: f64) {
+        let mut u = self.uso.lock().unwrap();
+        let d = hoje();
+        if u.dia != d {
+            let dias = if u.dia == 0 { 0 } else { d.saturating_sub(u.dia).min(60) };
+            let fator = 0.85f64.powi(dias as i32);
+            u.segundos.values_mut().for_each(|v| *v *= fator);
+            u.segundos.retain(|_, v| *v > 30.0);
+            u.dia = d;
+        }
+        *u.segundos.entry(exe.to_string()).or_default() += seg;
+        if !u.nomes.contains_key(exe) {
+            let nome = descricao(exe).unwrap_or_else(|| nome_do_exe(exe));
+            u.nomes.insert(exe.to_string(), nome);
+        }
+    }
+    pub fn salvar(&self) {
+        let u = self.uso.lock().unwrap();
+        if let Ok(t) = serde_json::to_string(&*u) { let _ = fs::write(&self.arquivo, t); }
+    }
+    pub fn mais_usados(&self, n: usize) -> Vec<Programa> {
+        let u = self.uso.lock().unwrap();
+        let mut v: Vec<_> = u.segundos.iter().filter(|(exe, _)| Path::new(exe).exists()).collect();
+        v.sort_by(|a, b| b.1.partial_cmp(a.1).unwrap_or(std::cmp::Ordering::Equal));
+        v.into_iter().take(n).map(|(exe, s)| Programa {
+            exe: exe.clone(),
+            nome: u.nomes.get(exe).cloned().unwrap_or_else(|| nome_do_exe(exe)),
+            minutos: (*s / 60.0).round() as u32,
+        }).collect()
+    }
+}
+
+fn nome_do_exe(exe: &str) -> String {
+    let s = Path::new(exe).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    let mut c = s.chars();
+    c.next().map(|p| p.to_uppercase().collect::<String>() + c.as_str()).unwrap_or(s)
+}
+
+/// nome bonito do programa (FileDescription do .exe), ex.: "Google Chrome" em vez de "chrome"
+#[cfg(windows)]
+fn descricao(exe: &str) -> Option<String> {
+    use windows::core::HSTRING;
+    use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
+    unsafe {
+        let w = HSTRING::from(exe);
+        let tam = GetFileVersionInfoSizeW(&w, None);
+        if tam == 0 { return None; }
+        let mut buf = vec![0u8; tam as usize];
+        GetFileVersionInfoW(&w, None, tam, buf.as_mut_ptr() as *mut _).ok()?;
+        let mut p: *mut core::ffi::c_void = std::ptr::null_mut();
+        let mut l = 0u32;
+        if !VerQueryValueW(buf.as_ptr() as *const _, &HSTRING::from("\\VarFileInfo\\Translation"), &mut p, &mut l).as_bool() || l < 4 { return None; }
+        let t = p as *const u16;
+        let chave = HSTRING::from(format!("\\StringFileInfo\\{:04x}{:04x}\\FileDescription", *t, *t.add(1)));
+        if !VerQueryValueW(buf.as_ptr() as *const _, &chave, &mut p, &mut l).as_bool() || l <= 1 { return None; }
+        let s = String::from_utf16_lossy(std::slice::from_raw_parts(p as *const u16, l as usize)).trim_end_matches('\0').trim().to_string();
+        (!s.is_empty() && s.len() < 60).then_some(s)
+    }
+}
+#[cfg(not(windows))]
+fn descricao(_: &str) -> Option<String> { None }
+
+#[cfg(windows)]
+pub fn em_foco() -> Option<String> {
+    use windows::core::PWSTR;
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::SystemInformation::GetTickCount;
+    use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    unsafe {
+        // parado há mais de 3 min (e sem jogo em tela cheia contando à toa): não conta
+        let mut li = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+        if GetLastInputInfo(&mut li).as_bool() && GetTickCount().wrapping_sub(li.dwTime) > 180_000 { return None; }
+        let h = GetForegroundWindow();
+        if h.0.is_null() { return None; }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(h, Some(&mut pid));
+        let proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut buf = [0u16; 1024];
+        let mut n = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(proc, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut n).is_ok();
+        let _ = CloseHandle(proc);
+        if !ok { return None; }
+        let exe = String::from_utf16_lossy(&buf[..n as usize]);
+        let arquivo = Path::new(&exe).file_name()?.to_string_lossy().to_lowercase();
+        if IGNORAR.contains(&arquivo.as_str()) || exe.to_lowercase().contains("\\windows\\system32\\") { return None; }
+        Some(exe)
+    }
+}
+#[cfg(not(windows))]
+pub fn em_foco() -> Option<String> { None }
+
+// ---------- Notion: acrescenta a nota como parágrafo numa página (integração interna do próprio usuário) ----------
+const COFRE: &str = "HubCasa";
+
+pub fn notion_token(token: Option<String>) -> Result<bool, String> {
+    let e = keyring::Entry::new(COFRE, "notion").map_err(|e| e.to_string())?;
+    match token {
+        Some(t) if !t.trim().is_empty() => e.set_password(t.trim()).map(|_| true).map_err(|e| e.to_string()),
+        Some(_) => { let _ = e.delete_credential(); Ok(false) }
+        None => Ok(e.get_password().is_ok()),
+    }
+}
+
+fn id_pagina(link: &str) -> Option<String> {
+    let hex: String = link.split('?').next()?.chars().filter(|c| c.is_ascii_hexdigit()).collect();
+    (hex.len() >= 32).then(|| hex[hex.len() - 32..].to_string())
+}
+
+pub fn notion_enviar(pagina: &str, titulo: &str, texto: &str) -> Result<(), String> {
+    let token = keyring::Entry::new(COFRE, "notion").and_then(|e| e.get_password()).map_err(|_| "conecte o Notion primeiro".to_string())?;
+    let id = id_pagina(pagina).ok_or("link da página do Notion inválido")?;
+    let mut blocos = vec![serde_json::json!({ "object": "block", "type": "heading_3",
+        "heading_3": { "rich_text": [{ "type": "text", "text": { "content": titulo.chars().take(1900).collect::<String>() } }] } })];
+    // o Notion aceita até 2000 caracteres por trecho
+    let chars: Vec<char> = texto.chars().collect();
+    for pedaco in chars.chunks(1900) {
+        blocos.push(serde_json::json!({ "object": "block", "type": "paragraph",
+            "paragraph": { "rich_text": [{ "type": "text", "text": { "content": pedaco.iter().collect::<String>() } }] } }));
+    }
+    ureq::patch(&format!("https://api.notion.com/v1/blocks/{id}/children"))
+        .set("Authorization", &format!("Bearer {token}"))
+        .set("Notion-Version", "2022-06-28")
+        .send_json(serde_json::json!({ "children": blocos }))
+        .map(|_| ())
+        .map_err(|e| match e {
+            ureq::Error::Status(401, _) => "o token do Notion não vale mais".into(),
+            ureq::Error::Status(404, _) => "página não encontrada: compartilhe a página com a sua integração no Notion".into(),
+            outro => format!("Notion: {outro}"),
+        })
+}
