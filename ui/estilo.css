@@ -209,6 +209,10 @@ button { cursor: pointer; }
 /* ---------- aparência ---------- */
 .ap-rolagem { flex: 1; overflow: auto; padding: 4px 14px 16px; }
 .ap-sec { margin: 12px 2px 8px; color: var(--texto-3); font-size: 13px; font-weight: 600; }
+.ap-modo { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 4px; border: 1px solid var(--borda); border-radius: calc(var(--raio) + 4px); background: var(--fundo); }
+.ap-modo button { display: flex; align-items: center; justify-content: center; gap: 6px; height: 34px; border: 0; border-radius: var(--raio); background: transparent; color: var(--texto-2); font-size: 13.5px; font-weight: 600; }
+.ap-modo button:hover { color: var(--texto); background: var(--superficie-2); }
+.ap-modo button[aria-checked="true"] { background: var(--acento); color: var(--acento-texto); }
 .ap-temas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .ap-tema { position: relative; display: grid; gap: 8px; padding: 0 0 10px; border: 1px solid var(--borda); border-radius: var(--raio-cartao); background: var(--superficie); text-align: left; overflow: hidden; }
 .ap-tema:hover { border-color: color-mix(in srgb, var(--acento) 50%, var(--borda)); }
@@ -300,7 +304,10 @@ button { cursor: pointer; }
 /* ---------- abas: Início e Atalhos com texto, sites como ícones ---------- */
 .abas { align-items: center; }
 .abas-sep { width: 1px; height: 20px; margin: 0 6px; background: var(--borda); }
-.abas-sites { display: flex; gap: 2px; }
+.abas-sites { display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.abas, .topo { min-width: 0; }
+.aba-site { flex: none; }
+.topo.compacto .marca strong { display: none; }
 .aba-site { width: 34px; padding: 0; display: grid; place-items: center; }
 
 /* ---------- Início ---------- */

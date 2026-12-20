@@ -21,8 +21,11 @@ Depois vêm as outras abas:
   carrossel: gire com a roda do mouse, arrastando ou com ← →, e Enter ou clique no item do meio abre o programa.
   Digitar uma letra pula para o item com aquela inicial. Clique direito edita (renomear, trocar capa, mover de
   categoria, reordenar, tirar).
-- **Sites** (ícones no topo): WhatsApp, Instagram (formato de celular), Spotify (toca dentro do app), YouTube e
-  Notion. O login de cada um fica salvo. Em Aparência dá para desligar qualquer um e adicionar outros sites.
+- **Modo**: Do tema, Escuro, Claro ou igual ao Windows. Vale para o painel e para os sites das abas (YouTube,
+  ChatGPT, Discord... ficam claros ou escuros junto).
+- **Sites** (ícones no topo): WhatsApp, Discord, Instagram (formato de celular), Spotify (toca dentro do app), YouTube,
+  Claude Code (claude.ai/code) e ChatGPT. O login de cada um fica salvo; janelas de login (Google, Apple, Microsoft)
+  abrem dentro do app. Em Aparência dá para desligar qualquer um, religar o Notion e adicionar outros sites.
 
 ## Aparência (botão de paleta no topo)
 

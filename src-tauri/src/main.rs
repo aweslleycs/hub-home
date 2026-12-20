@@ -146,13 +146,60 @@ async fn web_mostrar(app: AppHandle, nome: String, url: String, x: f64, y: f64, 
     let janela = app.get_window("main").ok_or("janela principal fechada")?;
     let fora = app.clone();
     let wb = WebviewBuilder::new(&rotulo, WebviewUrl::External(url.parse().map_err(|_| "endereço inválido")?))
-        // link que abriria outra janela (target=_blank) vai para o navegador padrão
-        .on_new_window(move |destino, _| {
+        // janela de login (Google, Apple, Microsoft...) abre dentro do app, para o site receber a resposta;
+        // qualquer outro link que abriria outra janela (target=_blank) vai para o navegador padrão
+        .on_new_window(move |destino, recursos| {
+            if eh_login(&destino) {
+                static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+                let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let jan = tauri::WebviewWindowBuilder::new(&fora, format!("login-{n}"), WebviewUrl::External("about:blank".parse().unwrap()))
+                    .window_features(recursos)
+                    .title("Entrar")
+                    .inner_size(520.0, 700.0)
+                    .center()
+                    .always_on_top(true)
+                    .build();
+                if let Ok(window) = jan { return tauri::webview::NewWindowResponse::Create { window }; }
+            }
             let _ = fora.opener().open_url(destino.as_str(), None::<&str>);
             tauri::webview::NewWindowResponse::Deny
         });
     janela.add_child(wb, pos, tam).map_err(|e| e.to_string())?;
     Ok(())
+}
+
+/// claro/escuro dos sites: a preferência fica no perfil do WebView2, que todas as abas compartilham
+/// (o tema da janela não chega aos webviews quando muda pelo app, só quando o Windows muda)
+#[tauri::command]
+fn tema_sites(app: AppHandle, modo: String) {
+    #[cfg(windows)]
+    {
+        use webview2_com::Microsoft::Web::WebView2::Win32::*;
+        use windows_core::Interface;
+        let esquema = match modo.as_str() {
+            "dark" => COREWEBVIEW2_PREFERRED_COLOR_SCHEME_DARK,
+            "light" => COREWEBVIEW2_PREFERRED_COLOR_SCHEME_LIGHT,
+            _ => COREWEBVIEW2_PREFERRED_COLOR_SCHEME_AUTO,
+        };
+        for (_, wv) in app.webviews() {
+            let _ = wv.with_webview(move |p| unsafe {
+                let perfil = p.controller().CoreWebView2().and_then(|c| c.cast::<ICoreWebView2_13>()).and_then(|c| c.Profile());
+                if let Ok(perfil) = perfil { let _ = perfil.SetPreferredColorScheme(esquema); }
+            });
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = (app, modo);
+}
+
+/// endereços de login que precisam abrir como janela do próprio site (OAuth em popup)
+fn eh_login(u: &tauri::Url) -> bool {
+    let host = u.host_str().unwrap_or("");
+    const HOSTS: [&str; 8] = ["accounts.google.com", "appleid.apple.com", "login.microsoftonline.com", "login.live.com",
+        "auth.openai.com", "auth0.openai.com", "www.facebook.com", "discord.com"];
+    HOSTS.contains(&host) && (host != "discord.com" || u.path().starts_with("/oauth2"))
+        || (host == "github.com" && u.path().starts_with("/login"))
+        || u.path().contains("oauth") || u.path().contains("/auth/")
 }
 
 /// fecha a aba de site de vez (ao remover um site da lista)
@@ -242,7 +289,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             dados_ler, dados_gravar, abrir, area_de_trabalho, instalados, descrever, copiar_capa, steam_jogos, steam_capa, icone, guardar, guardar_admin, devolver,
             pasta_guardados, web_mostrar, web_esconder, web_recarregar, web_fechar, midia_info, midia_acao,
-            mais_usados, integracao_segredo, integracao_enviar
+            mais_usados, integracao_segredo, integracao_enviar, tema_sites
         ])
         .setup(|app| {
             let abrir_m = MenuItem::with_id(app, "abrir", "Abrir o Hub Casa", true, None::<&str>)?;

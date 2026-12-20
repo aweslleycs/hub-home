@@ -23,6 +23,8 @@ base64 = "0.22"
 keyring = { version = "3", features = ["windows-native"] }
 
 [target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows-core = "0.62"
 winreg = "0.55"
 windows = { version = "0.61", features = [
   "Win32_Foundation",

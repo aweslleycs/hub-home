@@ -15,11 +15,26 @@ const TAMANHOS = { inicio: [600, 680], atalhos: [600, 540] };
 // abas de sites (dá para ligar, desligar e adicionar outras em Aparência)
 const SITES_PADRAO = [
   { id: 'whatsapp', nome: 'WhatsApp', url: 'https://web.whatsapp.com/', icone: 'chat', w: 1060, h: 760, ativo: true },
+  { id: 'discord', nome: 'Discord', url: 'https://discord.com/app', icone: 'fone', w: 1100, h: 760, ativo: true },
   { id: 'instagram', nome: 'Instagram', url: 'https://www.instagram.com/', icone: 'camera', w: 580, h: 900, ativo: true },
   { id: 'spotify', nome: 'Spotify', url: 'https://open.spotify.com/', icone: 'musica', w: 1060, h: 760, ativo: true },
   { id: 'youtube', nome: 'YouTube', url: 'https://www.youtube.com/', icone: 'play', w: 1100, h: 760, ativo: true },
-  { id: 'notion', nome: 'Notion', url: 'https://www.notion.so/', icone: 'pagina', w: 1060, h: 780, ativo: true },
+  { id: 'claude', nome: 'Claude Code', url: 'https://claude.ai/code', icone: 'terminal', w: 1100, h: 800, ativo: true },
+  { id: 'chatgpt', nome: 'ChatGPT', url: 'https://chatgpt.com/', icone: 'brilho', w: 1060, h: 800, ativo: true },
+  { id: 'notion', nome: 'Notion', url: 'https://www.notion.so/', icone: 'pagina', w: 1060, h: 780, ativo: false },
 ];
+const SITES_VERSAO = 2;
+// listas salvas antes ganham os sites novos na ordem padrão (mantendo o que a pessoa ligou ou desligou) e o Notion sai do topo
+function migrarSites() {
+  if (!dados.sites || (dados.sitesVersao || 1) >= SITES_VERSAO) return;
+  const antigos = dados.sites;
+  dados.sites = [
+    ...SITES_PADRAO.map((p) => { const a = antigos.find((x) => x.id === p.id); return a && p.id !== 'notion' ? { ...p, ativo: a.ativo } : { ...p }; }),
+    ...antigos.filter((x) => !SITES_PADRAO.some((p) => p.id === x.id)),
+  ];
+  dados.sitesVersao = SITES_VERSAO;
+  gravar();
+}
 const siteDe = (id) => (dados.sites || []).find((x) => x.id === id);
 const tamanhoDe = (aba) => TAMANHOS[aba] || (siteDe(aba) ? [siteDe(aba).w || 1060, siteDe(aba).h || 760] : TAMANHOS.atalhos);
 const CDN_CAPA = (appid) => `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${appid}/library_600x900.jpg`;
@@ -206,7 +221,8 @@ async function mostrarAba(aba, inicial = false) {
 
 // botões das abas: Início e Atalhos fixos, sites como ícones
 function renderAbas() {
-  dados.sites ||= SITES_PADRAO.map((x) => ({ ...x }));
+  migrarSites();
+  if (!dados.sites) { dados.sites = SITES_PADRAO.map((x) => ({ ...x })); dados.sitesVersao = SITES_VERSAO; }
   const box = $('#abas-sites');
   box.replaceChildren(...dados.sites.filter((x) => x.ativo).map((x) => {
     const b = el('button', { class: 'aba aba-site', role: 'tab', 'aria-selected': 'false', 'data-aba': x.id, title: x.nome, 'aria-label': x.nome }, icone(x.icone || 'globo'));
@@ -219,7 +235,16 @@ function renderAbas() {
     b.setAttribute('aria-selected', on);
   }
   if (!['inicio', 'atalhos'].includes(estado.aba) && !siteDe(estado.aba)?.ativo) estado.aba = 'inicio';
+  ajustarTopo();
 }
+// sem espaço para todos os ícones, o nome some (o rostinho fica) e a faixa de sites passa a rolar
+function ajustarTopo() {
+  const t = $('.topo'), sites = $('#abas-sites');
+  t.classList.remove('compacto');
+  if (t.scrollWidth > t.clientWidth || sites.scrollWidth > sites.clientWidth) t.classList.add('compacto');
+}
+new ResizeObserver(() => ajustarTopo()).observe($('.topo'));
+$('#abas-sites').addEventListener('wheel', (e) => { const s = e.currentTarget; if (s.scrollWidth > s.clientWidth) { s.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
 
 const VISTAS = { casa: '#v-casa', inicio: '#v-inicio', categoria: '#v-categoria', importar: '#v-importar', aparencia: '#v-aparencia', web: '#v-web' };
 function mostrarVista(v) {
@@ -817,6 +842,30 @@ function misturar(a, b, p) { // a*(1-p) + b*p, em hex
   const c = [16, 8, 0].map((s) => Math.round(((x >> s) & 255) * (1 - p) + ((y >> s) & 255) * p));
   return `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
 }
+// modo claro/escuro por cima do tema: converte só o fundo e o texto (e ajusta o destaque se ficar sem contraste)
+const MODOS = { tema: ['Do tema', 'paleta'], escuro: ['Escuro', 'lua'], claro: ['Claro', 'sol'], sistema: ['Windows', 'monitor'] };
+const sistemaEscuro = matchMedia('(prefers-color-scheme: dark)');
+function comModo(t) {
+  const modo = dados.aparencia.modo || 'tema';
+  const querClaro = modo === 'claro' ? true : modo === 'escuro' ? false : modo === 'sistema' ? !sistemaEscuro.matches : null;
+  if (querClaro === null || querClaro === luminancia(t.fundo) > 0.5) return t;
+  if (querClaro) {
+    const escurecer = (c) => (c && luminancia(c) > 0.4 ? misturar(c, '#000000', 0.4) : c);
+    return { ...t, fundo: misturar('#f7f5f1', t.acento, 0.05), texto: misturar('#1d1b18', t.acento, 0.06), acento: escurecer(t.acento), acento2: escurecer(t.acento2) };
+  }
+  const clarear = (c) => (c && luminancia(c) < 0.08 ? misturar(c, '#ffffff', 0.35) : c);
+  return { ...t, fundo: misturar('#15130f', t.acento, 0.05), texto: misturar('#ece8e1', t.acento, 0.05), acento: clarear(t.acento), acento2: clarear(t.acento2) };
+}
+let temaJanela;
+function temaDasJanelas(claro) {
+  // o tema da janela passa para todos os webviews (os sites seguem claro/escuro); "Windows" volta a seguir o sistema
+  const alvo = (dados.aparencia.modo || 'tema') === 'sistema' ? null : claro ? 'light' : 'dark';
+  if (!NO_APP || alvo === temaJanela) return;
+  temaJanela = alvo;
+  TAURI.window.getCurrentWindow().setTheme(alvo).catch(() => {});
+  invoke('tema_sites', { modo: alvo || 'auto' }).catch(() => {});
+}
+sistemaEscuro.addEventListener('change', () => { if (dados.aparencia?.modo === 'sistema') { aplicarAparencia(); if (!$('#v-aparencia').hidden) renderAparencia(); } });
 const temaEfetivo = () => {
   const base = TEMAS[dados.aparencia.tema] || TEMAS.ambar, c = dados.aparencia.custom;
   return { ...base, ...c, rosto: { ...base.rosto, ...(c.rosto || {}) } };
@@ -963,7 +1012,7 @@ function aplicarAparencia() {
   dados.aparencia ||= { tema: 'ambar', custom: {} };
   dados.aparencia.custom ||= {};
   if (!TEMAS[dados.aparencia.tema]) dados.aparencia.tema = 'ambar';
-  const t = temaEfetivo(), raiz = document.documentElement, st = raiz.style, f = FONTES[t.fonte] || FONTES.sistema;
+  const t = comModo(temaEfetivo()), raiz = document.documentElement, st = raiz.style, f = FONTES[t.fonte] || FONTES.sistema;
   raiz.dataset.tema = dados.aparencia.tema;
   const claro = luminancia(t.fundo) > 0.5;
   st.setProperty('--fundo', t.fundo);
@@ -980,11 +1029,18 @@ function aplicarAparencia() {
   st.setProperty('--espaco-titulo', t.espaco || 'normal');
   st.colorScheme = claro ? 'light' : 'dark';
   if (claro) st.setProperty('--sombra', '0 10px 24px rgba(60, 50, 30, .18)'); else st.removeProperty('--sombra');
+  raiz.dataset.modo = claro ? 'claro' : 'escuro';
+  temaDasJanelas(claro);
   desenharRostos();
 }
 
 function renderAparencia() {
   const a = dados.aparencia, t = temaEfetivo(), cor = coresRosto(t);
+  $('#ap-modo').replaceChildren(...Object.entries(MODOS).map(([k, [nome, ic]]) => {
+    const b = el('button', { type: 'button', role: 'radio', 'aria-checked': String((a.modo || 'tema') === k), title: k === 'sistema' ? 'Segue o modo claro/escuro do Windows' : k === 'tema' ? 'Cada tema com as cores dele' : nome }, icone(ic), nome);
+    b.onclick = () => { a.modo = k; gravar(); aplicarAparencia(); renderAparencia(); };
+    return b;
+  }));
   // partes do rosto: cada botão mostra o rosto atual com aquela opção
   for (const [parte, opcoes] of Object.entries(PARTES)) {
     $(`#ap-${parte}`).replaceChildren(...Object.entries(opcoes).map(([v, nome]) => {
