@@ -107,7 +107,9 @@ As leituras usam o que o próprio Windows oferece, então funcionam em qualquer 
 **Temperatura da CPU:** o processador só informa a temperatura por um driver. Na instalação, o Hub pergunta uma vez se
 deve liberar a leitura: instala o PawnIO (gratuito, assinado pela Microsoft e o mesmo usado pelo LibreHardwareMonitor)
 e cria uma tarefa agendada que roda o leitor com privilégio de administrador, sem pedir permissão de novo. O leitor
-só fica ativo enquanto o Hub está aberto e só lê os registradores de temperatura. Recusou na instalação? O botão
+fica em `C:\Program Files\Hub Home Sensores`, onde só administrador escreve, para nenhum programa comum conseguir
+trocá-lo; só fica ativo enquanto o Hub está aberto e só lê os registradores de temperatura. Ao desinstalar, o Hub
+oferece tirar a tarefa e essa pasta. Recusou na instalação? O botão
 **Liberar temperatura** fica no quadro do PC e em **Configurações → Temperatura da CPU**, onde também dá para parar.
 Zonas ACPI com valor fixo, que algumas placas expõem sem medir nada, são descartadas.
 
@@ -411,7 +413,7 @@ Tudo fica em `%APPDATA%\dev.hubcasa.app\`:
 | `guardados\` | Atalhos que você tirou da área de trabalho pelo Hub |
 
 O login dos sites fica em `%LOCALAPPDATA%\dev.hubcasa.app\`. As credenciais das integrações e a chave do Claude ficam
-no Gerenciador de Credenciais do Windows. A leitura de temperatura usa a tarefa agendada `Hub Home\Sensores`.
+no Gerenciador de Credenciais do Windows. A leitura de temperatura usa a tarefa agendada `Hub Home\Sensores` e a pasta `C:\Program Files\Hub Home Sensores`.
 
 **Desinstalar:** em Configurações → Aplicativos → Hub Home. As pastas acima continuam no PC caso você reinstale;
 apague-as para remover tudo. Antes de desinstalar, devolva os atalhos guardados (clique direito → Tirar do Hub).

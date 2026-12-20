@@ -2,10 +2,18 @@
 //!
 //! O driver só atende processos de administrador, então o Hub trabalha em três papéis:
 //! - **instalação** (`hub-home.exe --instalar-sensores`, com a permissão de administrador pedida uma vez):
-//!   instala o PawnIO e cria a tarefa agendada `Hub Home\Sensores`, que roda com privilégio máximo;
-//! - **leitor** (`hub-home.exe --sensores`, iniciado por essa tarefa sem pedir permissão de novo): lê a temperatura
-//!   a cada 2 s e grava num arquivo; sai sozinho quando o Hub fecha;
+//!   instala o PawnIO, copia o leitor para `C:\Program Files\Hub Home Sensores` e cria a tarefa agendada
+//!   `Hub Home\Sensores`, que roda esse leitor com privilégio máximo;
+//! - **leitor** (`hub-home-sensores.exe --sensores`, iniciado por essa tarefa sem pedir permissão de novo): lê a
+//!   temperatura a cada 2 s e grava na mesma pasta; sai sozinho quando o Hub fecha;
 //! - **app normal**: dispara a tarefa quando precisa e lê o arquivo ([`temperatura`]).
+//!
+//! A tarefa é consultada, disparada e apagada pela API do Agendador de Tarefas (COM), sem abrir o `schtasks.exe`:
+//! fica mais leve e não parece, para o antivírus, um programa mexendo em tarefas a cada minuto.
+//!
+//! Segurança: tudo o que roda como administrador fica em Program Files, onde só administrador escreve. Se a tarefa
+//! apontasse para o Hub em `%LOCALAPPDATA%` (pasta do usuário), qualquer programa comum poderia trocar o executável e
+//! ganhar administrador sem UAC. Pelo mesmo motivo o instalador do driver é baixado na pasta protegida, não na TEMP.
 //!
 //! AMD (Zen, família 17h em diante) é lida no registrador SMN `THM_TCON_CUR_TMP`; Intel, pelos MSRs
 //! `IA32_PACKAGE_THERM_STATUS` e `MSR_TEMPERATURE_TARGET` (TjMax). Os módulos do PawnIO (LGPL-2.1, de
@@ -14,16 +22,32 @@
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-/// nome da tarefa agendada que roda o leitor com privilégio de administrador
-const TAREFA: &str = r"Hub Home\Sensores";
+/// pasta e nome da tarefa agendada que roda o leitor com privilégio de administrador
+const PASTA: &str = r"\Hub Home";
+const TAREFA: &str = "Sensores";
 /// instalador oficial do driver
 const URL_PAWNIO: &str = "https://github.com/namazso/PawnIO.Setup/releases/latest/download/PawnIO_setup.exe";
 /// leitura mais velha que isto é descartada (o leitor grava a cada 2 s)
 const VALIDADE: Duration = Duration::from_secs(8);
 
-/// arquivo que o leitor (administrador) escreve e o app lê: mesmo usuário, então a mesma pasta TEMP
+/// pasta protegida do leitor (só administrador escreve; o usuário lê)
+fn pasta_leitor() -> PathBuf {
+    let base = std::env::var_os("ProgramW6432").or_else(|| std::env::var_os("ProgramFiles")).map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(r"C:\Program Files"));
+    base.join("Hub Home Sensores")
+}
+
+/// o leitor copiado para a pasta protegida (é o próprio Hub, que entra direto no papel de leitor)
+const EXE_LEITOR: &str = "hub-home-sensores.exe";
+
+/// arquivo que o leitor (administrador) escreve e o app lê
 fn arquivo() -> PathBuf {
-    std::env::temp_dir().join("hub-home-sensores.json")
+    pasta_leitor().join("leitura.json")
+}
+
+/// existindo este arquivo, o leitor sai (só administrador consegue criá-lo na pasta protegida)
+fn sinal_parar() -> PathBuf {
+    pasta_leitor().join("parar")
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Default)]
@@ -62,6 +86,20 @@ pub fn estado() -> Estado {
     Estado { driver: driver_instalado(), tarefa: tarefa_existe(), lendo: leitura().is_some(), suportada: id.suportada(), cpu: id.nome }
 }
 
+/// se a tarefa existe, guardado em memória: (existe, quando conferiu). Instalar e remover zeram o cache.
+static TAREFA_CACHE: std::sync::Mutex<Option<(bool, u64)>> = std::sync::Mutex::new(None);
+
+/// a tarefa existe? Confere no Agendador no máximo a cada 10 minutos
+fn tarefa_existe_cache() -> bool {
+    let Ok(mut c) = TAREFA_CACHE.lock() else { return false };
+    if let Some((existe, quando)) = *c {
+        if agora().saturating_sub(quando) < 600 { return existe; }
+    }
+    let existe = tarefa_existe();
+    *c = Some((existe, agora()));
+    existe
+}
+
 /// temperatura da CPU lida pelo leitor; se ela está velha e a tarefa existe, dá a partida no leitor
 /// (no máximo uma vez por minuto) e devolve None até a primeira leitura chegar
 pub fn temperatura() -> Option<f32> {
@@ -69,7 +107,7 @@ pub fn temperatura() -> Option<f32> {
     use std::sync::Mutex;
     static ULTIMA: Mutex<u64> = Mutex::new(0);
     if let Ok(mut u) = ULTIMA.lock() {
-        if agora().saturating_sub(*u) >= 60 && tarefa_existe() {
+        if agora().saturating_sub(*u) >= 60 && tarefa_existe_cache() {
             *u = agora();
             iniciar_leitor();
         }
@@ -84,11 +122,11 @@ fn leitura() -> Option<f32> {
 
 /// roda a tarefa agendada (sem pedir permissão: ela foi criada com privilégio máximo na instalação)
 pub fn iniciar_leitor() {
-    let _ = comando("schtasks").args(["/run", "/tn", TAREFA]).status();
+    let _ = agendador::rodar();
 }
 
 fn tarefa_existe() -> bool {
-    comando("schtasks").args(["/query", "/tn", TAREFA]).output().map(|o| o.status.success()).unwrap_or(false)
+    agendador::existe()
 }
 
 fn driver_instalado() -> bool {
@@ -107,6 +145,19 @@ fn driver_instalado() -> bool {
 /// pede permissão de administrador (uma janela do Windows) e roda a instalação; espera terminar.
 /// Devolve Ok se o driver e a tarefa ficaram prontos.
 pub fn instalar() -> Result<(), String> {
+    let r = elevar("--instalar-sensores").and_then(|codigo| match codigo {
+        0 => Ok(()),
+        2 => Err("não consegui baixar o driver (sem internet?)".into()),
+        3 => Err("o instalador do driver não terminou".into()),
+        5 => Err("este processador não tem leitura de temperatura conhecida".into()),
+        _ => Err("não consegui criar a tarefa do leitor".into()),
+    });
+    if let Ok(mut c) = TAREFA_CACHE.lock() { *c = None; }
+    r
+}
+
+/// roda o próprio Hub como administrador com o argumento dado (o Windows pede a permissão) e devolve o código de saída
+fn elevar(argumento: &str) -> Result<u32, String> {
     #[cfg(windows)]
     unsafe {
         use windows::core::{w, HSTRING, PCWSTR};
@@ -116,12 +167,13 @@ pub fn instalar() -> Result<(), String> {
         use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         let exe = HSTRING::from(exe.as_os_str());
+        let argumento = HSTRING::from(argumento);
         let mut info = SHELLEXECUTEINFOW {
             cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
             fMask: SEE_MASK_NOCLOSEPROCESS,
             lpVerb: w!("runas"),
             lpFile: PCWSTR(exe.as_ptr()),
-            lpParameters: w!("--instalar-sensores"),
+            lpParameters: PCWSTR(argumento.as_ptr()),
             nShow: SW_HIDE.0,
             ..Default::default()
         };
@@ -132,21 +184,33 @@ pub fn instalar() -> Result<(), String> {
         let mut codigo = 1u32;
         let _ = GetExitCodeProcess(info.hProcess, &mut codigo);
         let _ = CloseHandle(info.hProcess);
-        return match codigo {
-            0 => Ok(()),
-            2 => Err("não consegui baixar o driver (sem internet?)".into()),
-            3 => Err("o instalador do driver não terminou".into()),
-            5 => Err("este processador não tem leitura de temperatura conhecida".into()),
-            _ => Err("não consegui criar a tarefa do leitor".into()),
-        };
+        return Ok(codigo);
     }
     #[cfg(not(windows))]
-    Err("só no Windows".into())
+    { let _ = argumento; Err("só no Windows".into()) }
 }
 
-/// desfaz a tarefa (o driver fica: outros programas, como o LibreHardwareMonitor, podem usá-lo)
+/// desfaz a tarefa (o driver fica: outros programas, como o LibreHardwareMonitor, podem usá-lo).
+/// A tarefa foi criada como administrador; se o Windows não deixar apagar daqui, pede a permissão uma vez.
 pub fn remover() {
-    let _ = comando("schtasks").args(["/delete", "/tn", TAREFA, "/f"]).status();
+    if !agendador::apagar() { let _ = elevar("--remover-sensores"); }
+    if let Ok(mut c) = TAREFA_CACHE.lock() { *c = None; }
+}
+
+/// `--remover-sensores` (como administrador): apaga a tarefa e a pasta do leitor (o leitor sai sozinho antes)
+pub fn papel_remover() -> i32 {
+    let ok = agendador::apagar();
+    let _ = std::fs::write(sinal_parar(), b"");
+    for _ in 0..10 {
+        if std::fs::remove_dir_all(pasta_leitor()).is_ok() || !pasta_leitor().exists() { break; }
+        std::thread::sleep(Duration::from_secs(1)); // leitor ainda aberto: espera ele sair
+    }
+    if ok { 0 } else { 1 }
+}
+
+/// `--sensores-instalado`: 0 se a tarefa do leitor existe (o desinstalador pergunta se tira)
+pub fn papel_instalado() -> i32 {
+    if tarefa_existe() { 0 } else { 1 }
 }
 
 /// processo sem janela de console
@@ -169,8 +233,10 @@ fn comando(exe: &str) -> std::process::Command {
 pub fn papel_instalar() -> i32 {
     // CPU sem leitura conhecida (ex.: AMD anterior ao Ryzen): não instala nada à toa
     if !cpu::identificar().suportada() { return 5; }
+    // a pasta protegida vem antes de tudo: o instalador do driver é baixado nela
+    if std::fs::create_dir_all(pasta_leitor()).is_err() { return 4; }
     if !driver_instalado() {
-        let destino = std::env::temp_dir().join(format!("PawnIO_setup_{}.exe", std::process::id()));
+        let destino = pasta_leitor().join("PawnIO_setup.exe");
         let baixou = comando("curl.exe")
             .args(["-fsSL", "--retry", "2", "-o"])
             .arg(&destino)
@@ -193,9 +259,20 @@ pub fn papel_precisa() -> i32 {
     if cpu::identificar().suportada() && !(driver_instalado() && tarefa_existe()) { 0 } else { 1 }
 }
 
-/// tarefa sem gatilho (o Hub a dispara), com privilégio máximo, sem limite de tempo e sem parar na bateria
+/// copia o leitor para a pasta protegida e cria a tarefa sem gatilho (o Hub a dispara), com privilégio máximo,
+/// sem limite de tempo e sem parar na bateria
 fn criar_tarefa() -> bool {
-    let Ok(exe) = std::env::current_exe() else { return false };
+    let Ok(origem) = std::env::current_exe() else { return false };
+    let exe = pasta_leitor().join(EXE_LEITOR);
+    // leitor de uma instalação anterior ainda rodando segura o arquivo: pede para ele sair e tenta por alguns segundos
+    let parar = sinal_parar();
+    let _ = std::fs::write(&parar, b"");
+    let copiou = (0..8).any(|i| {
+        if i > 0 { std::thread::sleep(Duration::from_secs(1)); }
+        std::fs::copy(&origem, &exe).is_ok()
+    });
+    let _ = std::fs::remove_file(&parar);
+    if !copiou { return false; }
     let usuario = format!("{}\\{}", std::env::var("USERDOMAIN").unwrap_or_default(), std::env::var("USERNAME").unwrap_or_default());
     let esc = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
     let xml = format!(
@@ -217,13 +294,81 @@ fn criar_tarefa() -> bool {
         usuario = esc(&usuario),
         exe = esc(&exe.to_string_lossy()),
     );
-    // o schtasks lê o XML em UTF-16 com BOM
-    let caminho = std::env::temp_dir().join("hub-home-tarefa.xml");
-    let bytes: Vec<u8> = std::iter::once(0xFEFFu16).chain(xml.encode_utf16()).flat_map(|u| u.to_le_bytes()).collect();
-    if std::fs::write(&caminho, bytes).is_err() { return false; }
-    let ok = comando("schtasks").args(["/create", "/tn", TAREFA, "/f", "/xml"]).arg(&caminho).status().map(|s| s.success()).unwrap_or(false);
-    let _ = std::fs::remove_file(&caminho);
-    ok
+    agendador::registrar(&xml)
+}
+
+// =====================================================================================================
+// Agendador de Tarefas pela API COM (ITaskService), sem abrir o schtasks.exe
+// =====================================================================================================
+
+mod agendador {
+    #[cfg(windows)]
+    use windows::{core::BSTR, Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER}, Win32::System::TaskScheduler::*,
+        Win32::System::Variant::VARIANT};
+
+    /// conecta no Agendador (numa thread MTA própria) e entrega a pasta raiz
+    #[cfg(windows)]
+    fn com<T: Send + 'static>(f: impl FnOnce(&ITaskFolder) -> Option<T> + Send + 'static) -> Option<T> {
+        crate::extras::com_mta(move || unsafe {
+            let svc: ITaskService = CoCreateInstance(&TaskScheduler, None, CLSCTX_INPROC_SERVER).ok()?;
+            let v = VARIANT::default();
+            svc.Connect(&v, &v, &v, &v).ok()?;
+            let raiz = svc.GetFolder(&BSTR::from("\\")).ok()?;
+            f(&raiz)
+        })
+    }
+
+    #[cfg(windows)]
+    fn caminho() -> BSTR { BSTR::from(format!("{}\\{}", super::PASTA, super::TAREFA)) }
+
+    pub fn existe() -> bool {
+        #[cfg(windows)]
+        // tarefa do formato antigo (leitor na pasta do usuário) não conta: precisa ser refeita
+        return com(|raiz| unsafe {
+            let xml = raiz.GetTask(&caminho()).ok()?.Xml().ok()?.to_string().to_lowercase();
+            xml.contains(&super::EXE_LEITOR.to_lowercase()).then_some(())
+        }).is_some();
+        #[cfg(not(windows))]
+        false
+    }
+
+    pub fn rodar() -> bool {
+        #[cfg(windows)]
+        return com(|raiz| unsafe { raiz.GetTask(&caminho()).ok()?.Run(&VARIANT::default()).ok().map(|_| ()) }).is_some();
+        #[cfg(not(windows))]
+        false
+    }
+
+    pub fn apagar() -> bool {
+        #[cfg(windows)]
+        return com(|raiz| unsafe {
+            let pasta = raiz.GetFolder(&BSTR::from(super::PASTA)).ok()?;
+            pasta.DeleteTask(&BSTR::from(super::TAREFA), 0).ok()?;
+            // a pasta vazia sai junto
+            let _ = raiz.DeleteFolder(&BSTR::from(super::PASTA.trim_start_matches('\\')), 0);
+            Some(())
+        }).is_some();
+        #[cfg(not(windows))]
+        false
+    }
+
+    /// cria (ou atualiza) a tarefa a partir do XML; precisa de administrador
+    pub fn registrar(xml: &str) -> bool {
+        #[cfg(windows)]
+        {
+            let xml = xml.to_string(); // BSTR não atravessa threads: vira BSTR já dentro da thread COM
+            return com(move |raiz| unsafe {
+                let xml = BSTR::from(xml);
+                let v = VARIANT::default();
+                let pasta = raiz.GetFolder(&BSTR::from(super::PASTA))
+                    .or_else(|_| raiz.CreateFolder(&BSTR::from(super::PASTA.trim_start_matches('\\')), &v)).ok()?;
+                pasta.RegisterTask(&BSTR::from(super::TAREFA), &xml, TASK_CREATE_OR_UPDATE.0, &v, &v, TASK_LOGON_INTERACTIVE_TOKEN, &v).ok()?;
+                Some(())
+            }).is_some();
+        }
+        #[cfg(not(windows))]
+        { let _ = xml; false }
+    }
 }
 
 // =====================================================================================================
@@ -233,7 +378,7 @@ fn criar_tarefa() -> bool {
 /// `--sensores`: grava a temperatura a cada 2 s enquanto houver um Hub aberto
 pub fn papel_leitor() {
     let leitor = cpu::Leitor::abrir();
-    let mut sem_hub = 0u8;
+    let (mut sem_hub, mut volta) = (0u8, 0u8);
     loop {
         let g = Gravado { cpu: leitor.as_ref().and_then(|l| l.ler()), t: agora() };
         if let Ok(json) = serde_json::to_vec(&g) {
@@ -241,18 +386,20 @@ pub fn papel_leitor() {
             let tmp = arquivo().with_extension("tmp");
             if std::fs::write(&tmp, json).is_ok() { let _ = std::fs::rename(&tmp, arquivo()); }
         }
-        if leitor.is_none() { break; } // CPU sem suporte ou driver ausente: não adianta ficar rodando
+        if leitor.is_none() || sinal_parar().exists() { break; } // sem suporte, driver ausente ou pedido para sair
         std::thread::sleep(Duration::from_secs(2));
-        sem_hub = if hub_aberto() { 0 } else { sem_hub + 1 };
-        if sem_hub >= 5 { break; }
+        // conferir os processos custa mais que ler o sensor: só a cada 10 s; sai depois de 20 s sem Hub aberto
+        volta = volta.wrapping_add(1);
+        if volta % 5 == 0 {
+            sem_hub = if hub_aberto() { 0 } else { sem_hub + 1 };
+            if sem_hub >= 2 { break; }
+        }
     }
 }
 
-/// outro processo com o mesmo executável (o app normal) ainda está rodando
+/// o Hub (hub-home.exe) ainda está aberto
 fn hub_aberto() -> bool {
-    let nome = std::env::current_exe().ok().and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_lowercase())).unwrap_or_default();
-    let eu = std::process::id();
-    crate::jogo::processos_com_pid().iter().any(|(arq, pid)| *arq == nome && *pid != eu)
+    crate::jogo::processos_com_pid().iter().any(|(arq, _)| arq == "hub-home.exe")
 }
 
 // =====================================================================================================

@@ -164,25 +164,50 @@ fn exe_do_comando(c: &str) -> String {
     l.find(".exe").map(|i| c[..i + 4].to_string()).unwrap_or_else(|| c.to_string())
 }
 
-/// programas instalados: a mesma lista do Menu Iniciar (Win32, Microsoft Store e atalhos da Steam)
-pub fn instalados() -> Vec<ItemMesa> {
-    let mut c = std::process::Command::new("powershell");
-    c.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",
-        "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-StartApps | Select-Object Name,AppID | ConvertTo-Json -Compress"]);
+/// a pasta de aplicativos do Windows (shell:AppsFolder), lida pela API do Shell: (nome, AppID).
+/// É a mesma fonte do Get-StartApps, sem abrir um PowerShell a cada leitura (mais leve, e nada de script escondido).
+fn apps_folder() -> Vec<(String, String)> {
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt;
-        c.creation_flags(0x0800_0000);
+        return std::thread::spawn(|| unsafe {
+            use windows::Win32::System::Com::{CoInitializeEx, CoTaskMemFree, CoUninitialize, COINIT_APARTMENTTHREADED};
+            use windows::Win32::UI::Shell::*;
+            let co = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            let mut v = Vec::new();
+            let texto = |item: &IShellItem, tipo| item.GetDisplayName(tipo).ok().map(|p| {
+                let s = p.to_string().unwrap_or_default();
+                CoTaskMemFree(Some(p.0 as _));
+                s
+            });
+            if let Ok(pasta) = SHGetKnownFolderItem::<IShellItem>(&FOLDERID_AppsFolder, KF_FLAG_DEFAULT, None) {
+                if let Ok(lista) = pasta.BindToHandler::<_, IEnumShellItems>(None, &BHID_EnumItems) {
+                    loop {
+                        let mut um = [None];
+                        let mut n = 0u32;
+                        if lista.Next(&mut um, Some(&mut n)).is_err() || n == 0 { break; }
+                        let Some(item) = um[0].take() else { break };
+                        if let (Some(nome), Some(id)) = (texto(&item, SIGDN_NORMALDISPLAY), texto(&item, SIGDN_PARENTRELATIVEPARSING)) {
+                            v.push((nome, id));
+                        }
+                    }
+                }
+            }
+            if co.is_ok() { CoUninitialize(); }
+            v
+        }).join().unwrap_or_default();
     }
-    let texto = c.output().map(|s| String::from_utf8_lossy(&s.stdout).into_owned()).unwrap_or_default();
-    let v: serde_json::Value = serde_json::from_str(texto.trim()).unwrap_or(serde_json::Value::Null);
-    let lista = match v { serde_json::Value::Array(a) => a, o @ serde_json::Value::Object(_) => vec![o], _ => vec![] };
+    #[cfg(not(windows))]
+    Vec::new()
+}
+
+/// programas instalados: a mesma lista do Menu Iniciar (Win32, Microsoft Store e atalhos da Steam)
+pub fn instalados() -> Vec<ItemMesa> {
+    let lista = apps_folder();
     let destinos = destinos_menu_iniciar();
     let navs: Vec<String> = navegadores().into_iter().map(|n| n.caminho.to_lowercase()).collect();
     let mut vistos = std::collections::HashSet::new();
-    let mut itens: Vec<ItemMesa> = lista.into_iter().filter_map(|o| {
-        let nome = o.get("Name")?.as_str()?.trim().to_string();
-        let id = o.get("AppID")?.as_str()?.trim().to_string();
+    let mut itens: Vec<ItemMesa> = lista.into_iter().filter_map(|(nome, id)| {
+        let (nome, id) = (nome.trim().to_string(), id.trim().to_string());
         let n = nome.to_lowercase();
         let idl = id.to_lowercase();
         if nome.is_empty() || RUIDO.iter().any(|r| n.contains(r)) || idl.starts_with("http") { return None; }
@@ -199,7 +224,7 @@ pub fn instalados() -> Vec<ItemMesa> {
         let sugestao = if sistema { "Programas".to_string() } else { sugestao };
         Some(ItemMesa { nome, caminho, tipo: tipo.into(), url, sugestao, publica: false, mesa: false, icone_de: None })
     }).collect();
-    // PowerShell bloqueado (política de empresa) ou ausente: lê os atalhos das pastas do Menu Iniciar
+    // pasta de aplicativos indisponível (Windows muito restrito): lê os atalhos das pastas do Menu Iniciar
     if itens.is_empty() {
         for it in atalhos_menu_iniciar() {
             if vistos.insert(it.nome.to_lowercase()) { itens.push(it); }

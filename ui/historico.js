@@ -4,7 +4,7 @@
 // velhas saem primeiro. Tudo entra por registrar(); o balão (mostrarBalao, em app.js) chama doBalao().
 
 window.Historico = (() => {
-  const MAX = 300;
+  const MAX = 300, DESFAZER_MAX = 20;
   const TIPOS = { tudo: ['Tudo', 'relogio'], aviso: ['Avisos', 'sino'], lembrete: ['Lembretes', 'calendario'], download: ['Downloads', 'download'], jogo: ['Jogo', 'controle'], chat: ['Chat', 'conversa'] };
   let filtro = 'tudo';
 
@@ -17,6 +17,9 @@ window.Historico = (() => {
     const h = lista();
     h.unshift(item);
     if (h.length > MAX) h.length = MAX;
+    // o arquivo de dados fica pequeno: só as 20 levas de downloads mais recentes guardam a lista para desfazer
+    let levas = 0;
+    for (const e of h) if (e.movidos && ++levas > DESFAZER_MAX) { delete e.movidos; e.expirou = true; }
     gravar();
     if (visivel()) render();
     return item.id;

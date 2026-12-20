@@ -28,12 +28,18 @@ Todas as mudanças do Hub Home, da mais nova para a mais antiga. O formato segue
 - **Histórico:** avisos dos sites e do Hub, lembretes disparados, downloads organizados (com desfazer) e o que o chat
   criou, agrupados por dia e com filtro.
 - **Temperatura da CPU com driver:** o instalador oferece o PawnIO (assinado, o mesmo do LibreHardwareMonitor) e um
-  leitor que roda só com o Hub aberto. Funciona em AMD Ryzen/Threadripper/EPYC e Intel Core.
+  leitor que roda só com o Hub aberto, guardado em Program Files (só administrador altera). Funciona em AMD
+  Ryzen/Threadripper/EPYC e Intel Core. O desinstalador oferece tirar o leitor.
 - **Rosto vivo:** a bolinha acompanha o mouse com os olhos e muda de expressão (atenta, feliz, aperta no clique,
   surpresa ao arrastar, sonolenta depois de 3 min parada, pulinho quando chega aviso).
 - **Balão com botões:** avisos podem trazer ações (ligar desempenho, abrir o ExitLag, desfazer) e sumir sozinhos.
 
 ### Mudado
+- **Mais leve:** a lista de programas instalados vem direto da API do Windows, sem abrir PowerShell a cada leitura;
+  a tarefa da temperatura é consultada pela API do Agendador, sem abrir o `schtasks`; o rosto vivo pergunta a
+  posição do mouse num ritmo que se adapta (quase nada com o mouse parado ou longe); o histórico guarda o desfazer
+  só das 20 últimas levas de downloads.
+- Com o painel estreito (Instagram), as abas fixas viram ícone e os sites continuam à vista. O Chat tem ícone próprio.
 - Avisos feitos para o jogo (sugestão de desempenho, ping) aparecem por cima dele sem tirar o foco e não ficam
   guardados para depois.
 

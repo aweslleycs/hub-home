@@ -89,6 +89,14 @@ button { cursor: pointer; }
 @keyframes piscar { 0%, 94%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.15); } }
 @keyframes pulsar { 50% { opacity: .9; } }
 @keyframes respirar { 50% { transform: scale(1.035); } }
+/* Bolinha (sempre na tela): animação infinita faz o WebView redesenhar a cada quadro, mesmo parada (~10% de um
+   núcleo de GPU). Então os anéis, o halo e a respiração só andam com a bolinha "acordada" (cursor perto ou em cima,
+   ou logo depois de um aviso; rosto-vivo.js põe a classe) e, fora disso, ficam pausados, sem custo nenhum. */
+#rosto:not(.acordado) :is(.gira, .gira-r, .gira-l, .pulsa, .respira) { animation-play-state: paused; }
+/* o piscar da bolinha é uma piscada curta disparada por timer, em vez de uma animação de 6 s que nunca para */
+#rosto .pisca { animation: none; }
+#rosto.piscando:not(.sem-piscar) .pisca { animation: piscada .24s ease-in-out; }
+@keyframes piscada { 50% { transform: scaleY(.15); } }
 
 /* ---------- painel ---------- */
 .painel { position: fixed; inset: 0; display: grid; grid-template-rows: 52px 1fr; background: var(--fundo); border: 1px solid var(--borda);

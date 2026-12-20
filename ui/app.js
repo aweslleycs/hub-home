@@ -168,6 +168,7 @@ async function recolher() {
     if (estado.bolhaPos) await W.setPosition(estado.bolhaPos);
   }
   estado.modo = 'bolha';
+  window.RostoVivo?.acordar();
   limparBusca();
 }
 
