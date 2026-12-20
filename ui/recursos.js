@@ -116,11 +116,11 @@ window.Paleta = (() => {
   async function abrir() {
     if (aberta) { $('#paleta-q').select(); return; }
     voltarBolha = estado.modo === 'bolha';
-    if (voltarBolha) await abrirPainel();
     aberta = true;
-    $('#paleta').hidden = false;
-    $('#paleta-q').value = '';
+    $('#paleta-q').value = ''; // antes de esperar o painel: o que for digitado durante a abertura fica
     sel = 0;
+    $('#paleta').hidden = false;
+    if (voltarBolha) await abrirPainel();
     render();
     $('#paleta-q').focus();
     if (!instalados && NO_APP) invoke('instalados').then((l) => { instalados = l.filter((p) => p.tipo !== 'sistema'); if (aberta) render(); }).catch(() => { instalados = []; });
