@@ -43,6 +43,8 @@
   <symbol id="i-raio" viewBox="0 0 24 24"><path d="M7 14.5h10.5a4 4 0 0 0 .4-8 6 6 0 0 0-11.6 1.4A3.3 3.3 0 0 0 7 14.5z"/><path d="M12.5 15.5 10.5 19h3l-2 3.5"/></symbol>
   <symbol id="i-neve" viewBox="0 0 24 24"><path d="M7 14h10.5a4 4 0 0 0 .4-8 6 6 0 0 0-11.6 1.4A3.3 3.3 0 0 0 7 14z"/><path d="M9 18h.01M12 20h.01M15 18h.01M10.5 21.5h.01M13.5 21.5h.01"/></symbol>
   <symbol id="i-neblina" viewBox="0 0 24 24"><path d="M4 9h16M6 13h12M4 17h16"/></symbol>
+  <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></symbol>
+  <symbol id="i-raio-acao" viewBox="0 0 24 24"><path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/></symbol>
   <symbol id="i-app" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 12h6M12 9v6"/></symbol>
 </svg>
 
@@ -92,6 +94,11 @@
           </div>
         </section>
 
+        <section id="c-acoes-bloco" class="bloco" hidden>
+          <header><h3><svg class="ic"><use href="#i-raio-acao"/></svg>Ações rápidas</h3><span class="nota">webhooks que viraram botão</span></header>
+          <div id="c-acoes" class="acoes-rapidas"></div>
+        </section>
+
         <section class="bloco">
           <header><h3>Mais usados</h3><span class="nota">pelo tempo de uso no PC</span></header>
           <div id="c-usados" class="usados"></div>
@@ -121,15 +128,20 @@
 
         <section class="bloco">
           <header><h3><svg class="ic"><use href="#i-nota"/></svg>Notas</h3>
-            <button id="c-notion" class="btn btn-texto" title="Enviar notas para uma página do Notion"><svg class="ic"><use href="#i-pagina"/></svg><span id="c-notion-txt">Notion</span></button>
             <button id="c-nova-nota" class="btn"><svg class="ic"><use href="#i-mais"/></svg>Nova nota</button></header>
-          <form id="c-notion-cfg" class="notion-cfg" hidden>
-            <p class="msg-info">Em <strong>notion.so/my-integrations</strong> crie uma integração interna e copie o token. Depois, na página do Notion que vai receber as notas, abra ⋯ › Conexões e adicione a integração.</p>
-            <input id="c-notion-token" class="entrada" type="password" autocomplete="off" placeholder="Token da integração (ntn_…)" aria-label="Token do Notion">
-            <input id="c-notion-pag" class="entrada" autocomplete="off" placeholder="Link da página do Notion" aria-label="Link da página">
-            <div class="notion-acoes"><button class="btn btn-primario">Conectar</button><button type="button" id="c-notion-sair" class="btn btn-texto" hidden>Desconectar</button></div>
-          </form>
           <div id="c-notas" class="notas"></div>
+        </section>
+
+        <section class="bloco">
+          <header><h3><svg class="ic"><use href="#i-plug"/></svg>Integrações</h3><span class="nota">notas e avisos nos seus apps</span>
+            <button id="c-int-add" class="btn"><svg class="ic"><use href="#i-mais"/></svg>Adicionar</button></header>
+          <form id="c-int-form" class="int-form" hidden>
+            <div id="c-int-tipos" class="int-tipos" role="radiogroup" aria-label="Tipo de integração"></div>
+            <p id="c-int-ajuda" class="msg-info"></p>
+            <div id="c-int-campos" class="int-campos"></div>
+            <div class="int-botoes"><button class="btn btn-primario">Conectar</button><button type="button" id="c-int-cancelar" class="btn btn-texto">Cancelar</button></div>
+          </form>
+          <ul id="c-integracoes" class="lista-casa"></ul>
         </section>
       </div>
     </div>

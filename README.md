@@ -8,8 +8,12 @@ Clique nela e abre um painel. A primeira aba é o **Início**:
 - **mais usados**: o app mede quanto tempo cada programa fica em primeiro plano (só no seu PC, sem contar o tempo
   parado) e monta a lista sozinho, conforme você usa. Antes de ter medição, usa o que foi aberto pelo Hub;
 - **lembretes** (com data e hora, o Windows avisa), **agenda** (semana à vista, avisa 15 min antes) e **notas**;
-- **Notion**: conecte uma integração interna e cada nota ganha o botão de enviar para uma página sua. O token fica no
-  Gerenciador de Credenciais do Windows.
+- **Integrações**: cada pessoa conecta os apps dela. Tipos prontos: Notion (token + página), webhook (n8n, Make,
+  Zapier, Home Assistant, IFTTT, Apps Script; recebe um POST em JSON com `origem`, `evento`, `titulo`, `texto`,
+  `quando`), Discord, Slack, Telegram (bot) e ntfy (notificação no celular). Em cada uma você escolhe o que ela recebe:
+  **Notas** (botão de enviar em cada nota), **Avisos** (lembretes e agenda também chegam lá) e, no webhook, **Botão**
+  (vira uma ação rápida no topo do Início, como "Luz da sala"). Tokens e endereços ficam no Gerenciador de Credenciais
+  do Windows, nunca no arquivo de dados.
 
 Depois vêm as outras abas:
 

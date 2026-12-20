@@ -161,7 +161,7 @@ fn web_fechar(app: AppHandle, nome: String) {
     if let Some(wv) = app.get_webview(&format!("web-{nome}")) { let _ = wv.close(); }
 }
 
-// ---------- Início: mídia, mais usados, Notion ----------
+// ---------- Início: mídia, mais usados, integrações ----------
 #[tauri::command]
 async fn midia_info(com_capa: bool) -> Option<extras::Midia> {
     extras::midia_info(com_capa)
@@ -178,13 +178,14 @@ fn mais_usados(estado: tauri::State<std::sync::Arc<extras::EstadoUso>>) -> Vec<e
 }
 
 #[tauri::command]
-async fn notion_token(token: Option<String>) -> Result<bool, String> {
-    extras::notion_token(token)
+async fn integracao_segredo(id: String, segredos: Option<serde_json::Map<String, serde_json::Value>>) -> Result<bool, String> {
+    extras::integracao_segredo(&id, segredos)
 }
 
 #[tauri::command]
-async fn notion_enviar(pagina: String, titulo: String, texto: String) -> Result<(), String> {
-    extras::notion_enviar(&pagina, &titulo, &texto)
+#[allow(clippy::too_many_arguments)]
+async fn integracao_enviar(id: String, tipo: String, publico: serde_json::Value, evento: String, titulo: String, texto: String, quando: String) -> Result<(), String> {
+    extras::integracao_enviar(&id, &tipo, &publico, &evento, &titulo, &texto, &quando)
 }
 
 #[tauri::command]
@@ -241,7 +242,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             dados_ler, dados_gravar, abrir, area_de_trabalho, instalados, descrever, copiar_capa, steam_jogos, steam_capa, icone, guardar, guardar_admin, devolver,
             pasta_guardados, web_mostrar, web_esconder, web_recarregar, web_fechar, midia_info, midia_acao,
-            mais_usados, notion_token, notion_enviar
+            mais_usados, integracao_segredo, integracao_enviar
         ])
         .setup(|app| {
             let abrir_m = MenuItem::with_id(app, "abrir", "Abrir o Hub Casa", true, None::<&str>)?;

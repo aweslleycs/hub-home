@@ -1,4 +1,4 @@
-// Hub Casa: o que está tocando (controles de mídia do Windows), tempo de uso dos programas e Notion.
+// Hub Casa: o que está tocando (controles de mídia do Windows), tempo de uso dos programas e integrações.
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
@@ -219,16 +219,32 @@ pub fn em_foco() -> Option<String> {
 #[cfg(not(windows))]
 pub fn em_foco() -> Option<String> { None }
 
-// ---------- Notion: acrescenta a nota como parágrafo numa página (integração interna do próprio usuário) ----------
+// ---------- Integrações: cada pessoa conecta os apps dela (Notion, webhook, Discord, Slack, Telegram, ntfy) ----------
+// O que é secreto (token, endereço de webhook) fica no Gerenciador de Credenciais do Windows, um item por integração;
+// a interface nunca lê de volta, só pergunta se existe. O resto (nome, tipo, página, chat) fica no atalhos.json.
 const COFRE: &str = "HubCasa";
 
-pub fn notion_token(token: Option<String>) -> Result<bool, String> {
-    let e = keyring::Entry::new(COFRE, "notion").map_err(|e| e.to_string())?;
-    match token {
-        Some(t) if !t.trim().is_empty() => e.set_password(t.trim()).map(|_| true).map_err(|e| e.to_string()),
+fn entrada(id: &str) -> Result<keyring::Entry, String> {
+    if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') { return Err("integração inválida".into()); }
+    keyring::Entry::new(COFRE, &format!("int-{id}")).map_err(|e| e.to_string())
+}
+
+/// Some(mapa) grava (mapa vazio apaga); None só responde se há credencial guardada.
+pub fn integracao_segredo(id: &str, segredos: Option<serde_json::Map<String, serde_json::Value>>) -> Result<bool, String> {
+    let e = entrada(id)?;
+    match segredos {
+        Some(m) if m.values().any(|v| v.as_str().is_some_and(|s| !s.trim().is_empty())) => {
+            e.set_password(&serde_json::Value::Object(m).to_string()).map(|_| true).map_err(|e| e.to_string())
+        }
         Some(_) => { let _ = e.delete_credential(); Ok(false) }
         None => Ok(e.get_password().is_ok()),
     }
+}
+
+fn texto(v: &serde_json::Value, k: &str) -> String { v.get(k).and_then(|x| x.as_str()).unwrap_or("").trim().to_string() }
+fn cortar(s: &str, n: usize) -> String { s.chars().take(n).collect() }
+fn https(url: &str) -> Result<&str, String> {
+    if url.starts_with("https://") || url.starts_with("http://") { Ok(url) } else { Err("o endereço precisa começar com https://".into()) }
 }
 
 fn id_pagina(link: &str) -> Option<String> {
@@ -236,25 +252,56 @@ fn id_pagina(link: &str) -> Option<String> {
     (hex.len() >= 32).then(|| hex[hex.len() - 32..].to_string())
 }
 
-pub fn notion_enviar(pagina: &str, titulo: &str, texto: &str) -> Result<(), String> {
-    let token = keyring::Entry::new(COFRE, "notion").and_then(|e| e.get_password()).map_err(|_| "conecte o Notion primeiro".to_string())?;
-    let id = id_pagina(pagina).ok_or("link da página do Notion inválido")?;
-    let mut blocos = vec![serde_json::json!({ "object": "block", "type": "heading_3",
-        "heading_3": { "rich_text": [{ "type": "text", "text": { "content": titulo.chars().take(1900).collect::<String>() } }] } })];
-    // o Notion aceita até 2000 caracteres por trecho
-    let chars: Vec<char> = texto.chars().collect();
-    for pedaco in chars.chunks(1900) {
-        blocos.push(serde_json::json!({ "object": "block", "type": "paragraph",
-            "paragraph": { "rich_text": [{ "type": "text", "text": { "content": pedaco.iter().collect::<String>() } }] } }));
-    }
-    ureq::patch(&format!("https://api.notion.com/v1/blocks/{id}/children"))
-        .set("Authorization", &format!("Bearer {token}"))
-        .set("Notion-Version", "2022-06-28")
-        .send_json(serde_json::json!({ "children": blocos }))
-        .map(|_| ())
-        .map_err(|e| match e {
-            ureq::Error::Status(401, _) => "o token do Notion não vale mais".into(),
-            ureq::Error::Status(404, _) => "página não encontrada: compartilhe a página com a sua integração no Notion".into(),
-            outro => format!("Notion: {outro}"),
-        })
+/// Envia um evento ("nota", "aviso", "acao" ou "teste") para a integração.
+pub fn integracao_enviar(id: &str, tipo: &str, publico: &serde_json::Value, evento: &str, titulo: &str, corpo: &str, quando: &str) -> Result<(), String> {
+    let sec: serde_json::Value = entrada(id)?.get_password().ok()
+        .and_then(|s| serde_json::from_str(&s).ok()).ok_or("falta a credencial desta integração: remova e adicione de novo")?;
+    let agente = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(15)).build();
+    let junto = if corpo.is_empty() { titulo.to_string() } else { format!("{titulo}\n{corpo}") };
+    let r = match tipo {
+        "notion" => {
+            let pid = id_pagina(&texto(publico, "pagina")).ok_or("link da página do Notion inválido")?;
+            let mut blocos = vec![serde_json::json!({ "object": "block", "type": "heading_3",
+                "heading_3": { "rich_text": [{ "type": "text", "text": { "content": cortar(titulo, 1900) } }] } })];
+            let chars: Vec<char> = corpo.chars().collect();
+            for pedaco in chars.chunks(1900) { // o Notion aceita até 2000 caracteres por trecho
+                blocos.push(serde_json::json!({ "object": "block", "type": "paragraph",
+                    "paragraph": { "rich_text": [{ "type": "text", "text": { "content": pedaco.iter().collect::<String>() } }] } }));
+            }
+            agente.patch(&format!("https://api.notion.com/v1/blocks/{pid}/children"))
+                .set("Authorization", &format!("Bearer {}", texto(&sec, "token")))
+                .set("Notion-Version", "2022-06-28")
+                .send_json(serde_json::json!({ "children": blocos }))
+        }
+        "discord" => agente.post(https(&texto(&sec, "url"))?)
+            .send_json(serde_json::json!({ "username": "Hub Casa", "content": cortar(&format!("**{titulo}**\n{corpo}"), 2000) })),
+        "slack" => agente.post(https(&texto(&sec, "url"))?)
+            .send_json(serde_json::json!({ "text": cortar(&format!("*{titulo}*\n{corpo}"), 3900) })),
+        "telegram" => agente.post(&format!("https://api.telegram.org/bot{}/sendMessage", texto(&sec, "token")))
+            .send_json(serde_json::json!({ "chat_id": texto(publico, "chat"), "text": cortar(&junto, 4000) })),
+        "ntfy" => {
+            // https://ntfy.sh/meu-topico → publica em JSON na raiz do servidor (aceita acentos no título)
+            let url = texto(&sec, "url");
+            let (servidor, topico) = https(&url)?.trim_end_matches('/').rsplit_once('/').ok_or("endereço do ntfy inválido")?;
+            let mut req = agente.post(servidor);
+            let token = texto(&sec, "token");
+            if !token.is_empty() { req = req.set("Authorization", &format!("Bearer {token}")); }
+            req.send_json(serde_json::json!({ "topic": topico, "title": titulo, "message": if corpo.is_empty() { titulo } else { corpo } }))
+        }
+        "webhook" => {
+            let mut req = agente.post(https(&texto(&sec, "url"))?);
+            let token = texto(&sec, "token");
+            if !token.is_empty() { req = req.set("Authorization", &format!("Bearer {token}")); }
+            req.send_json(serde_json::json!({ "origem": "Hub Casa", "evento": evento, "titulo": titulo, "texto": corpo, "quando": quando }))
+        }
+        _ => return Err("tipo de integração desconhecido".into()),
+    };
+    r.map(|_| ()).map_err(|e| match e {
+        ureq::Error::Status(401 | 403, _) => "credencial recusada: confira o token".into(),
+        ureq::Error::Status(404, _) if tipo == "notion" => "página não encontrada: compartilhe a página com a sua integração no Notion".into(),
+        ureq::Error::Status(404, _) => "endereço não encontrado".into(),
+        ureq::Error::Status(400, r) => format!("pedido recusado: {}", cortar(&r.into_string().unwrap_or_default(), 160)),
+        ureq::Error::Status(c, _) => format!("o serviço respondeu {c}"),
+        ureq::Error::Transport(t) => format!("sem conexão: {t}"),
+    })
 }

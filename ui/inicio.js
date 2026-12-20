@@ -1,10 +1,11 @@
 'use strict';
 // Hub Casa: aba Início. Saudação, previsão do tempo (Open-Meteo, sem chave), o que está tocando, programas mais usados
-// (tempo de uso medido pelo app), lembretes e agenda com aviso do Windows, e notas (com envio opcional ao Notion).
+// (tempo de uso medido pelo app), lembretes e agenda com aviso do Windows, notas, e integrações
+// que cada pessoa conecta (Notion, webhook, Discord, Slack, Telegram, ntfy) para receber notas, avisos e ações.
 // Usa as funções globais do app.js ($, el, icone, invoke, dados, gravar, aviso...), chamadas só depois de ele carregar.
 
 window.Inicio = (() => {
-  let timerMidia = 0, chaveMidia = '', diaSel = null, notionOk = false;
+  let timerMidia = 0, chaveMidia = '', diaSel = null, tipoNovo = 'notion';
   const pad = (n) => String(n).padStart(2, '0');
   const dataLocal = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const deData = (s) => { const [a, m, d] = s.split('-').map(Number); return new Date(a, m - 1, d); };
@@ -13,7 +14,8 @@ window.Inicio = (() => {
     dados.notas ||= [];
     dados.lembretes ||= [];
     dados.agenda ||= [];
-    dados.notion ||= {};
+    dados.integracoes ||= [];
+    delete dados.notion;
   }
 
   // ---------- previsão do tempo ----------
@@ -167,6 +169,7 @@ window.Inicio = (() => {
       if (l.quando && !l.feito && !l.avisado && new Date(l.quando).getTime() <= agora) {
         l.avisado = true; mudou = true;
         notificar('Lembrete', l.texto);
+        avisarIntegracoes('Lembrete', l.texto);
       }
     }
     for (const a of dados.agenda || []) {
@@ -175,6 +178,7 @@ window.Inicio = (() => {
       if (t - 15 * 60_000 <= agora && t > agora - 60 * 60_000) {
         a.avisado = true; mudou = true;
         notificar(`Agenda · ${a.hora}`, a.titulo);
+        avisarIntegracoes(`Agenda · ${a.hora}`, a.titulo);
       }
     }
     if (mudou) { gravar(); if (!$('#v-casa').hidden) { renderLembretes(); renderAgenda(); } }
@@ -258,9 +262,16 @@ window.Inicio = (() => {
       ta.addEventListener('input', () => { n.texto = ta.value; n.editado = Date.now(); gravar(); });
       ta.addEventListener('keydown', (e) => e.stopPropagation());
       const acoes = el('div', { class: 'nota-acoes' });
-      if (notionOk) {
-        const env = el('button', { class: 'btn-icone', title: 'Enviar ao Notion', 'aria-label': 'Enviar ao Notion' }, icone('enviar'));
-        env.onclick = () => enviarNotion(n, env);
+      const destinos = dados.integracoes.filter((i) => i.notas);
+      if (destinos.length) {
+        const rot = destinos.length === 1 ? `Enviar para ${destinos[0].nome}` : 'Enviar para…';
+        const env = el('button', { class: 'btn-icone', title: rot, 'aria-label': rot }, icone('enviar'));
+        env.onclick = (e) => {
+          if (destinos.length === 1) return enviarNota(n, destinos[0], env);
+          const r = env.getBoundingClientRect();
+          abrirMenu(r.left, r.bottom + 4, [{ titulo: 'Enviar para' }, ...destinos.map((d) => ({ rotulo: d.nome, acao: () => enviarNota(n, d, env) }))]);
+          e.stopPropagation();
+        };
         acoes.append(env);
       }
       const tirar = el('button', { class: 'btn-icone', title: 'Apagar', 'aria-label': 'Apagar nota' }, icone('lixo'));
@@ -274,47 +285,145 @@ window.Inicio = (() => {
     }));
   }
 
-  async function enviarNotion(n, botao) {
+  async function enviarNota(n, destino, botao) {
     if (!n.texto.trim()) return aviso('Nota vazia', true);
-    botao.disabled = true;
     const [titulo, ...resto] = n.texto.trim().split('\n');
+    botao.disabled = true;
     try {
-      await invoke('notion_enviar', { pagina: dados.notion.pagina, titulo, texto: resto.join('\n').trim() });
-      aviso('Nota enviada ao Notion');
-    } catch (e) { aviso(String(e), true); }
+      await enviar(destino, 'nota', titulo, resto.join('\n').trim());
+      aviso(`Nota enviada para ${destino.nome}`);
+    } catch (e) { aviso(`${destino.nome}: ${e}`, true); }
     botao.disabled = false;
   }
 
-  async function estadoNotion() {
-    notionOk = NO_APP ? !!(await invoke('notion_token', { token: null }).catch(() => false)) && !!dados.notion.pagina : false;
-    $('#c-notion-txt').textContent = notionOk ? 'Notion conectado' : 'Notion';
-    $('#c-notion-sair').hidden = !notionOk;
-    $('#c-notion-pag').value = dados.notion.pagina || '';
+  // ---------- integrações ----------
+  // sec: vai para o cofre do Windows (a interface nunca lê de volta); opc: pode ficar em branco
+  const TIPOS = {
+    notion: { nome: 'Notion', ic: 'pagina', recebe: ['notas'], padrao: ['notas'],
+      ajuda: 'Em notion.so/my-integrations crie uma integração interna e copie o token. Na página que vai receber as notas, abra ⋯ › Conexões e adicione a integração.',
+      campos: [{ k: 'token', rot: 'Token da integração (ntn_…)', sec: true }, { k: 'pagina', rot: 'Link da página do Notion' }] },
+    webhook: { nome: 'Webhook', ic: 'globo', recebe: ['notas', 'avisos', 'botao'], padrao: ['botao'],
+      ajuda: 'Para n8n, Make, Zapier, Home Assistant, IFTTT, Google Apps Script… O Hub manda um POST em JSON com origem, evento (nota, aviso, acao ou teste), titulo, texto e quando. Marcado como botão, vira uma ação rápida no Início.',
+      campos: [{ k: 'url', rot: 'Endereço do webhook (https://…)', sec: true }, { k: 'token', rot: 'Token Bearer (opcional)', sec: true, opc: true }] },
+    discord: { nome: 'Discord', ic: 'chat', recebe: ['notas', 'avisos'], padrao: ['notas'], teste: true,
+      ajuda: 'No canal: Editar canal › Integrações › Webhooks › Novo webhook › Copiar URL do webhook.',
+      campos: [{ k: 'url', rot: 'URL do webhook do Discord', sec: true }] },
+    slack: { nome: 'Slack', ic: 'chat', recebe: ['notas', 'avisos'], padrao: ['notas'], teste: true,
+      ajuda: 'Em api.slack.com/apps crie um app, ative Incoming Webhooks, escolha o canal e copie a URL.',
+      campos: [{ k: 'url', rot: 'URL do Incoming Webhook', sec: true }] },
+    telegram: { nome: 'Telegram', ic: 'enviar', recebe: ['notas', 'avisos'], padrao: ['notas', 'avisos'], teste: true,
+      ajuda: 'Fale com o @BotFather, crie um bot com /newbot e copie o token. Mande um oi para o seu bot e pegue o seu chat id com o @userinfobot.',
+      campos: [{ k: 'token', rot: 'Token do bot', sec: true }, { k: 'chat', rot: 'Chat id (ex.: 123456789)' }] },
+    ntfy: { nome: 'ntfy', ic: 'sino', recebe: ['notas', 'avisos'], padrao: ['avisos'], teste: true,
+      ajuda: 'Instale o app ntfy no celular e assine um tópico com nome difícil de adivinhar. Lembretes e agenda chegam como notificação no celular.',
+      campos: [{ k: 'url', rot: 'Endereço do tópico (https://ntfy.sh/seu-topico)', sec: true }, { k: 'token', rot: 'Token de acesso (opcional)', sec: true, opc: true }] },
+  };
+  const RECEBE = {
+    notas: ['Notas', 'Cada nota ganha o botão de enviar para cá'],
+    avisos: ['Avisos', 'Lembretes e agenda também chegam aqui'],
+    botao: ['Botão', 'Vira um botão em Ações rápidas, no Início'],
+  };
+
+  function enviar(integ, evento, titulo, texto = '') {
+    if (!NO_APP) return Promise.resolve();
+    return invoke('integracao_enviar', { id: integ.id, tipo: integ.tipo, publico: integ.pub || {}, evento, titulo, texto, quando: new Date().toISOString() });
   }
 
-  function ligarNotion() {
-    $('#c-notion').onclick = () => { const f = $('#c-notion-cfg'); f.hidden = !f.hidden; };
-    $('#c-notion-cfg').addEventListener('submit', async (e) => {
+  function avisarIntegracoes(titulo, texto) {
+    for (const i of dados.integracoes.filter((x) => x.avisos)) {
+      enviar(i, 'aviso', titulo, texto).catch((e) => aviso(`${i.nome}: ${e}`, true));
+    }
+  }
+
+  function renderTiposInt() {
+    $('#c-int-tipos').replaceChildren(...Object.entries(TIPOS).map(([k, t]) => {
+      const b = el('button', { type: 'button', role: 'radio', 'aria-checked': String(k === tipoNovo) }, icone(t.ic), t.nome);
+      b.onclick = () => { tipoNovo = k; renderTiposInt(); };
+      return b;
+    }));
+    const t = TIPOS[tipoNovo];
+    $('#c-int-ajuda').textContent = t.ajuda;
+    $('#c-int-campos').replaceChildren(
+      ...t.campos.map((c) => el('input', { class: 'entrada', name: c.k, type: c.sec ? 'password' : 'text', autocomplete: 'off', spellcheck: 'false', placeholder: c.rot, 'aria-label': c.rot })),
+      el('input', { class: 'entrada', name: '_nome', autocomplete: 'off', placeholder: `Nome para mostrar (ex.: ${tipoNovo === 'webhook' ? 'Luz da sala' : t.nome})`, 'aria-label': 'Nome para mostrar' }),
+    );
+  }
+
+  function renderIntegracoes() {
+    const box = $('#c-integracoes');
+    if (!dados.integracoes.length) {
+      box.replaceChildren(el('li', { class: 'vazio-casa', style: 'display:block' }, 'Nenhuma ainda. Conecte o Notion, um webhook (n8n, Make, Zapier, Home Assistant), Discord, Slack, Telegram ou o ntfy no celular.'));
+    } else {
+      box.replaceChildren(...dados.integracoes.map((i) => {
+        const t = TIPOS[i.tipo] || { nome: i.tipo, ic: 'app', recebe: [] };
+        const recebe = el('div', { class: 'int-recebe' }, ...t.recebe.map((r) => {
+          const cb = el('input', { type: 'checkbox', checked: !!i[r] });
+          cb.onchange = () => { i[r] = cb.checked; gravar(); renderNotas(); renderAcoes(); };
+          return el('label', { title: RECEBE[r][1] }, cb, RECEBE[r][0]);
+        }));
+        const testar = el('button', { class: 'btn btn-texto btn-testar', title: 'Mandar uma mensagem de teste' }, 'Testar');
+        testar.onclick = async () => {
+          testar.disabled = true;
+          try { await enviar(i, 'teste', 'Hub Casa conectado', 'Mensagem de teste do Hub Casa.'); aviso(`${i.nome}: teste enviado`); } catch (e) { aviso(`${i.nome}: ${e}`, true); }
+          testar.disabled = false;
+        };
+        const tirar = el('button', { class: 'btn-icone', title: 'Remover', 'aria-label': `Remover ${i.nome}` }, icone('lixo'));
+        tirar.onclick = async () => {
+          if (!tirar.dataset.certeza) { tirar.dataset.certeza = '1'; aviso(`Clique de novo para remover ${i.nome}`); setTimeout(() => delete tirar.dataset.certeza, 3000); return; }
+          if (NO_APP) await invoke('integracao_segredo', { id: i.id, segredos: {} }).catch(() => {});
+          dados.integracoes.splice(dados.integracoes.indexOf(i), 1);
+          gravar(); renderIntegracoes(); renderNotas(); renderAcoes();
+        };
+        return el('li', { class: 'int' }, icone(t.ic), el('span', { class: 'txt' }, i.nome, i.nome !== t.nome ? el('small', {}, t.nome) : null), recebe, testar, tirar);
+      }));
+    }
+  }
+
+  function renderAcoes() {
+    const lista = dados.integracoes.filter((i) => i.botao && TIPOS[i.tipo]?.recebe.includes('botao'));
+    $('#c-acoes-bloco').hidden = !lista.length;
+    $('#c-acoes').replaceChildren(...lista.map((i) => {
+      const b = el('button', { class: 'btn', title: `Disparar ${i.nome}` }, icone('raio-acao'), i.nome);
+      b.onclick = async () => {
+        b.disabled = true;
+        try { await enviar(i, 'acao', i.nome); aviso(`${i.nome}: feito`); } catch (e) { aviso(`${i.nome}: ${e}`, true); }
+        b.disabled = false;
+      };
+      return b;
+    }));
+  }
+
+  function ligarIntegracoes() {
+    const form = $('#c-int-form');
+    const fechar = () => { form.hidden = true; form.reset(); };
+    $('#c-int-add').onclick = () => { form.hidden = !form.hidden; if (!form.hidden) { renderTiposInt(); form.querySelector('.entrada')?.focus(); } };
+    $('#c-int-cancelar').onclick = fechar;
+    form.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
+    form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (!NO_APP) return aviso('No app, isto conecta ao Notion.');
-      const token = $('#c-notion-token').value.trim(), pagina = $('#c-notion-pag').value.trim();
-      if (!pagina) return aviso('Cole o link da página do Notion', true);
+      const t = TIPOS[tipoNovo], valor = (k) => form.elements[k]?.value.trim() || '';
+      const falta = t.campos.find((c) => !c.opc && !valor(c.k));
+      if (falta) { form.elements[falta.k].focus(); return aviso(`Falta: ${falta.rot}`, true); }
+      const integ = { id: novoId(), tipo: tipoNovo, nome: valor('_nome') || t.nome, pub: {} };
+      const segredos = {};
+      for (const c of t.campos) (c.sec ? segredos : integ.pub)[c.k] = valor(c.k);
+      for (const r of t.recebe) integ[r] = t.padrao.includes(r);
+      const botao = form.querySelector('.btn-primario');
+      botao.disabled = true;
       try {
-        if (token) await invoke('notion_token', { token });
-        dados.notion.pagina = pagina; gravar();
-        $('#c-notion-token').value = '';
-        await estadoNotion();
-        if (!notionOk) return aviso('Falta o token da integração', true);
-        $('#c-notion-cfg').hidden = true;
-        renderNotas();
-        aviso('Notion conectado: cada nota ganha o botão de enviar');
-      } catch (err) { aviso(String(err), true); }
+        if (NO_APP) await invoke('integracao_segredo', { id: integ.id, segredos });
+        if (t.teste) {
+          try { await enviar(integ, 'teste', 'Hub Casa conectado', 'A partir de agora o Hub Casa manda mensagens por aqui.'); } catch (err) {
+            if (NO_APP) await invoke('integracao_segredo', { id: integ.id, segredos: {} }).catch(() => {});
+            throw err;
+          }
+        }
+        dados.integracoes.push(integ);
+        gravar(); fechar(); renderIntegracoes(); renderNotas(); renderAcoes();
+        aviso(t.teste ? `${integ.nome} conectado: mandei uma mensagem de teste` : `${integ.nome} conectado. Use Testar para conferir.`);
+      } catch (err) { aviso(`${t.nome}: ${err}`, true); }
+      botao.disabled = false;
     });
-    $('#c-notion-sair').onclick = async () => {
-      await invoke('notion_token', { token: '' }).catch(() => {});
-      await estadoNotion(); renderNotas();
-      aviso('Notion desconectado');
-    };
   }
 
   // ---------- montagem ----------
@@ -327,7 +436,7 @@ window.Inicio = (() => {
   function iniciar() {
     garantir();
     ligarCidade();
-    ligarNotion();
+    ligarIntegracoes();
     // segura o painel aberto enquanto um seletor de data/hora do Windows estiver aberto
     for (const id of ['#c-lemb-quando', '#c-ag-data', '#c-ag-hora']) {
       $(id).addEventListener('focus', () => (estado.segurar = true));
@@ -358,8 +467,7 @@ window.Inicio = (() => {
     for (const b of document.querySelectorAll('[data-midia]')) {
       b.onclick = async () => { await invoke('midia_acao', { acao: b.dataset.midia }).catch(() => {}); setTimeout(lerMidia, 350); };
     }
-    for (const id of ['#c-lemb-txt', '#c-ag-titulo', '#c-cidade-q', '#c-notion-token', '#c-notion-pag']) $(id).addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
-    estadoNotion();
+    for (const id of ['#c-lemb-txt', '#c-ag-titulo', '#c-cidade-q']) $(id).addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
     vigiar();
     setInterval(vigiar, 20_000); // roda sempre, mesmo com o painel recolhido
   }
@@ -373,7 +481,9 @@ window.Inicio = (() => {
     carregarUsados();
     renderLembretes();
     renderAgenda();
-    estadoNotion().then(renderNotas);
+    renderNotas();
+    renderIntegracoes();
+    renderAcoes();
   }
 
   function sair() { clearInterval(timerMidia); timerMidia = 0; }

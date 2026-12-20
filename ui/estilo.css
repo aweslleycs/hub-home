@@ -389,9 +389,27 @@ button { cursor: pointer; }
 .nota-card .nota-acoes { position: absolute; right: 4px; bottom: 4px; display: flex; gap: 2px; }
 .nota-card .nota-acoes .btn-icone { width: 28px; height: 28px; }
 .nota-card .nota-data { position: absolute; left: 10px; bottom: 8px; color: var(--texto-3); font-size: 13px; }
-.notion-cfg { display: grid; gap: 6px; padding: 10px; border: 1px dashed var(--borda); border-radius: var(--raio); }
-.notion-cfg .entrada { height: 34px; padding: 0 10px; border-radius: var(--raio); border: 1px solid var(--borda); background: var(--fundo); font-size: 13.5px; }
-.notion-acoes { display: flex; gap: 6px; }
+.int-form { display: grid; gap: 8px; padding: 10px; border: 1px dashed var(--borda); border-radius: var(--raio); }
+.int-tipos { display: flex; flex-wrap: wrap; gap: 5px; }
+.int-tipos button { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--borda); background: var(--fundo); font-size: 13.5px; }
+.int-tipos button:hover { border-color: color-mix(in srgb, var(--acento) 55%, var(--borda)); }
+.int-tipos button[aria-checked="true"] { border-color: var(--acento); background: var(--acento-suave); }
+.int-campos { display: grid; gap: 6px; }
+.int-campos .entrada { height: 34px; padding: 0 10px; border-radius: var(--raio); border: 1px solid var(--borda); background: var(--fundo); font-size: 13.5px; }
+.int-campos .entrada:focus { outline: none; border-color: var(--acento); }
+.int-botoes { display: flex; gap: 6px; }
+.lista-casa li.int { grid-template-columns: 22px minmax(0, 1fr) auto auto auto; }
+.lista-casa li.int > .ic { color: var(--acento); }
+.lista-casa li.int .txt small { display: block; color: var(--texto-3); font-size: 13px; }
+.int-recebe { display: flex; gap: 4px; }
+.int-recebe label { display: flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--divisoria); color: var(--texto-2); font-size: 13px; cursor: pointer; white-space: nowrap; }
+.int-recebe label:has(input:checked) { border-color: var(--acento); color: var(--texto); background: var(--acento-suave); }
+.int-recebe input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.int-recebe label:has(input:focus-visible) { outline: 2px solid var(--acento); outline-offset: 1px; }
+.lista-casa li.int .btn-testar { height: 26px; padding: 0 9px; font-size: 13px; opacity: 1; }
+.acoes-rapidas { display: flex; flex-wrap: wrap; gap: 6px; }
+.acoes-rapidas .btn { height: 34px; }
+.acoes-rapidas .btn .ic { color: var(--acento); }
 
 /* Aparência: lista de sites */
 .ap-sites { display: grid; gap: 2px; }
