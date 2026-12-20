@@ -1,4 +1,4 @@
-/* Hub Casa: mesmo desenho do Hub do trabalho (grafite neutro, Segoe UI Variable), com acento âmbar em vez do ciano. */
+/* Hub Home: mesmo desenho do Hub do trabalho (grafite neutro, Segoe UI Variable), com acento âmbar em vez do ciano. */
 @font-face { font-family: "Pixelify Sans"; font-weight: 400 700; font-display: swap; src: url(fontes/pixelify-latin.woff2) format("woff2");
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 @font-face { font-family: "Pixelify Sans"; font-weight: 400 700; font-display: swap; src: url(fontes/pixelify-latin-ext.woff2) format("woff2");
@@ -63,6 +63,7 @@ button { cursor: pointer; }
 .marcar-2 .nota { font-weight: 400; font-size: 13px; }
 .msg-info { color: var(--texto-2); margin: 0; }
 
+.jogando *, .jogando *::before, .jogando *::after { animation-play-state: paused !important; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
 /* ---------- bolinha ---------- */
@@ -357,6 +358,20 @@ button { cursor: pointer; }
 .bloco > header .btn { margin-left: auto; height: 30px; }
 .bloco > header .btn + .btn { margin-left: 0; }
 .usados { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.usados-car { position: relative; height: 124px; perspective: 760px; overflow: clip; outline: none; touch-action: pan-y; cursor: grab; border-radius: var(--raio); }
+.usados-car:focus-visible { box-shadow: inset 0 0 0 2px var(--acento); }
+.usados-car .usado { position: absolute; left: 50%; top: 12px; width: 96px; height: 96px; display: grid; place-items: center; padding: 0; gap: 0;
+  border: 1px solid var(--borda); border-radius: var(--raio-cartao); background: linear-gradient(165deg, var(--superficie-2), var(--fundo));
+  transition: transform .34s var(--mola), opacity .25s, border-color .2s; will-change: transform; }
+.usados-car .usado.centro { border-color: var(--acento); box-shadow: 0 0 0 1px var(--acento), 0 10px 24px rgba(0, 0, 0, .3); }
+.usados-car .usado img, .usados-car .usado .sem-icone { width: 58px; height: 58px; object-fit: contain; border-radius: 8px; }
+.usados-car .usado .sem-icone { display: grid; place-items: center; background: var(--superficie-2); font-size: 22px; font-weight: 700; color: var(--texto-2); }
+.usados-car .vazio-casa { padding: 40px 6px; }
+.usados-seta { position: absolute; top: 50%; translate: 0 -50%; z-index: 30; background: color-mix(in srgb, var(--superficie) 80%, transparent); }
+.usados-seta[data-dir="-1"] { left: 2px; }
+.usados-seta[data-dir="1"] { right: 2px; }
+.usados-legenda { display: flex; justify-content: center; align-items: baseline; gap: 8px; min-height: 22px; }
+.usados-legenda strong { font-weight: 600; }
 .usado { display: grid; justify-items: center; gap: 4px; padding: 8px 4px 6px; border: 0; border-radius: var(--raio); background: transparent; min-width: 0; }
 .usado:hover { background: var(--superficie-2); }
 .usado img, .usado .sem-icone { width: 38px; height: 38px; object-fit: contain; }
@@ -421,13 +436,15 @@ button { cursor: pointer; }
 
 /* Aparência: lista de sites */
 .ap-sites { display: grid; gap: 2px; }
-.site-linha { display: grid; grid-template-columns: 18px 26px 1fr auto 28px; align-items: center; gap: 10px; padding: 5px 4px; border-radius: var(--raio); }
+.site-linha { display: grid; grid-template-columns: 18px 26px 1fr auto 30px 28px; align-items: center; gap: 10px; padding: 5px 4px; border-radius: var(--raio); }
 .site-linha:hover { background: var(--superficie-2); }
 .site-linha input { accent-color: var(--acento); width: 16px; height: 16px; margin: 0; }
 .site-ic { color: var(--texto-2); display: grid; place-items: center; }
 .site-nome { display: grid; min-width: 0; font-size: 13.5px; font-weight: 600; }
 .site-nome small { font-weight: 400; color: var(--texto-3); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .site-linha .btn-icone { width: 28px; height: 28px; }
+.site-sino { color: var(--texto-3); }
+.site-sino.on { color: var(--acento); }
 .site-modo { height: 28px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--borda); background: var(--fundo); color: var(--texto-2); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .site-modo:hover { border-color: color-mix(in srgb, var(--acento) 55%, var(--borda)); color: var(--texto); }
 .site-modo.app { border-color: var(--acento); background: var(--acento-suave); color: var(--texto); }

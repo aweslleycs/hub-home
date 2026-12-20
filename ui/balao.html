@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Hub Home: avisos</title>
+<style>
+  :root { --fundo: #1c1a17; --superficie: #24211d; --texto: #ece6dc; --texto-2: #b9b1a4; --texto-3: #8c8478; --acento: #f2a23c; --borda: #3a352e; --raio: 12px; }
+  html, body { margin: 0; background: transparent; overflow: clip; font: 14px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--texto); user-select: none; -webkit-font-smoothing: antialiased; }
+  #pilha { display: grid; gap: 8px; padding: 6px; }
+  .topo { display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 12px; border-radius: var(--raio); background: var(--superficie); border: 1px solid var(--borda); box-shadow: 0 8px 22px rgba(0, 0, 0, .35); }
+  .topo strong { flex: 1; font-size: 13.5px; }
+  .topo button { height: 28px; padding: 0 10px; border: 1px solid var(--borda); border-radius: 999px; background: var(--fundo); color: var(--texto-2); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .topo button:hover { color: var(--texto); border-color: var(--acento); }
+  .card { position: relative; display: grid; grid-template-columns: 40px 1fr; gap: 10px; padding: 11px 38px 11px 12px; border-radius: var(--raio); background: var(--superficie);
+    border: 1px solid var(--borda); box-shadow: 0 10px 26px rgba(0, 0, 0, .4); cursor: pointer; animation: entra .22s cubic-bezier(.2, .8, .2, 1); }
+  .card:hover { border-color: var(--acento); }
+  .card .ic { width: 40px; height: 40px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: var(--fundo); color: var(--acento); }
+  .card .ic img { width: 100%; height: 100%; object-fit: cover; }
+  .card .ic svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .card .txt { min-width: 0; display: grid; gap: 1px; }
+  .card .site { color: var(--texto-3); font-size: 13px; }
+  .card .tit { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card .corpo { color: var(--texto-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+  .card .x { position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; border: 0; border-radius: 8px; background: transparent; color: var(--texto-3); cursor: pointer; display: grid; place-items: center; }
+  .card .x:hover { background: var(--fundo); color: var(--texto); }
+  .card .x svg { width: 14px; height: 14px; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+  .mais { text-align: center; color: var(--texto-3); font-size: 13px; padding: 2px 0 4px; }
+  @keyframes entra { from { opacity: 0; transform: translateY(-6px) scale(.98); } }
+  @media (prefers-reduced-motion: reduce) { .card { animation: none; } }
+</style>
+</head>
+<body>
+  <div id="pilha" role="log" aria-live="polite" aria-label="Notificações"></div>
+  <script src="balao.js"></script>
+</body>
+</html>

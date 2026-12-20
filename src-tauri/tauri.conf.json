@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Hub Casa",
+  "productName": "Hub Home",
   "version": "0.1.0",
   "identifier": "dev.hubcasa.app",
   "build": {
@@ -27,8 +27,9 @@
       "icons/icon.ico"
     ],
     "windows": {
-      "webviewInstallMode": { "type": "downloadBootstrapper" }
+      "webviewInstallMode": { "type": "downloadBootstrapper" },
+      "nsis": { "installerIcon": "icons/icon.ico" }
     },
-    "publisher": "Hub Casa"
+    "publisher": "Hub Home"
   }
 }

@@ -1,9 +1,11 @@
-// Hub Casa: casca Tauri. Bolinha na tela (janela "main"), bandeja, início com o Windows, instância única.
+// Hub Home: casca Tauri. Bolinha na tela (janela "main"), bandeja, início com o Windows, instância única.
 // A interface (webview "ui") ocupa a janela inteira; WhatsApp e Instagram são webviews filhas da mesma janela,
 // mostradas por cima da área de conteúdo quando a aba delas está aberta. Elas não têm acesso a nenhum comando.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod extras;
+mod jogo;
+mod notificacoes;
 mod sistema;
 
 use std::fs;
@@ -26,6 +28,7 @@ fn pasta(app: &AppHandle) -> PathBuf {
 }
 
 fn mostrar(app: &AppHandle) {
+    jogo::liberar(app);
     if let Some(w) = app.get_window("main") {
         let _ = w.show();
         let _ = w.set_focus();
@@ -124,28 +127,20 @@ fn pasta_guardados(app: AppHandle) -> String {
     pasta(&app).join("guardados").to_string_lossy().to_string()
 }
 
-// ---------- abas com site (WhatsApp, Instagram) ----------
-// async: criar webview num comando síncrono trava no Windows
-#[tauri::command]
-async fn web_mostrar(app: AppHandle, nome: String, url: String, x: f64, y: f64, w: f64, h: f64) -> Result<(), String> {
+// ---------- abas com site (WhatsApp, Instagram, Discord...) ----------
+fn conferir_site(nome: &str, url: &str) -> Result<(), String> {
     if !url.starts_with("https://") { return Err("o endereço precisa começar com https://".into()); }
     if !nome.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') { return Err("nome de aba inválido".into()); }
-    let url = url.as_str();
-    let rotulo = format!("web-{nome}");
-    for (r, wv) in app.webviews() {
-        if r.starts_with("web-") && r != rotulo { let _ = wv.hide(); }
-    }
-    let (pos, tam) = (LogicalPosition::new(x, y), LogicalSize::new(w, h));
-    if let Some(wv) = app.get_webview(&rotulo) {
-        wv.set_position(pos).map_err(|e| e.to_string())?;
-        wv.set_size(tam).map_err(|e| e.to_string())?;
-        wv.show().map_err(|e| e.to_string())?;
-        let _ = wv.set_focus();
-        return Ok(());
-    }
+    Ok(())
+}
+
+/// cria a aba de site (escondida ou não): login em janela própria, links externos no navegador e notificações ligadas
+fn criar_site(app: &AppHandle, nome: &str, url: &str, pos: LogicalPosition<f64>, tam: LogicalSize<f64>) -> Result<tauri::Webview, String> {
     let janela = app.get_window("main").ok_or("janela principal fechada")?;
+    let endereco: tauri::Url = url.parse().map_err(|_| "endereço inválido")?;
+    let origem = endereco.origin().ascii_serialization();
     let fora = app.clone();
-    let wb = WebviewBuilder::new(&rotulo, WebviewUrl::External(url.parse().map_err(|_| "endereço inválido")?))
+    let wb = WebviewBuilder::new(format!("web-{nome}"), WebviewUrl::External(endereco))
         // janela de login (Google, Apple, Microsoft...) abre dentro do app, para o site receber a resposta;
         // qualquer outro link que abriria outra janela (target=_blank) vai para o navegador padrão
         .on_new_window(move |destino, recursos| {
@@ -164,8 +159,73 @@ async fn web_mostrar(app: AppHandle, nome: String, url: String, x: f64, y: f64, 
             let _ = fora.opener().open_url(destino.as_str(), None::<&str>);
             tauri::webview::NewWindowResponse::Deny
         });
-    janela.add_child(wb, pos, tam).map_err(|e| e.to_string())?;
+    let wv = janela.add_child(wb, pos, tam).map_err(|e| e.to_string())?;
+    notificacoes::ligar(app, &wv, nome, &origem);
+    Ok(wv)
+}
+
+// async: criar webview num comando síncrono trava no Windows
+#[tauri::command]
+async fn web_mostrar(app: AppHandle, nome: String, url: String, x: f64, y: f64, w: f64, h: f64) -> Result<(), String> {
+    conferir_site(&nome, &url)?;
+    let rotulo = format!("web-{nome}");
+    for (r, wv) in app.webviews() {
+        if r.starts_with("web-") && r != rotulo { let _ = wv.hide(); }
+    }
+    let (pos, tam) = (LogicalPosition::new(x, y), LogicalSize::new(w, h));
+    if let Some(wv) = app.get_webview(&rotulo) {
+        wv.set_position(pos).map_err(|e| e.to_string())?;
+        wv.set_size(tam).map_err(|e| e.to_string())?;
+        wv.show().map_err(|e| e.to_string())?;
+        let _ = wv.set_focus();
+        return Ok(());
+    }
+    criar_site(&app, &nome, &url, pos, tam)?;
     Ok(())
+}
+
+/// abre o site escondido, em segundo plano, para ele poder mandar notificações sem a aba ter sido aberta
+#[tauri::command]
+async fn web_preparar(app: AppHandle, nome: String, url: String) -> Result<(), String> {
+    conferir_site(&nome, &url)?;
+    if app.get_webview(&format!("web-{nome}")).is_some() { return Ok(()); }
+    let wv = criar_site(&app, &nome, &url, LogicalPosition::new(6.0, 52.0), LogicalSize::new(1000.0, 700.0))?;
+    wv.hide().map_err(|e| e.to_string())
+}
+
+// ---------- notificações e balão ----------
+/// mostra um aviso no balão; false se há jogo/apresentação em tela cheia (a interface tenta de novo depois)
+/// executáveis da categoria Jogos: com um deles na frente, o Hub entra no modo jogo mesmo em janela
+#[tauri::command]
+fn jogos_conhecidos(lista: Vec<String>) {
+    jogo::conhecidos(lista);
+}
+
+#[tauri::command]
+fn modo_jogo() -> bool {
+    jogo::jogando()
+}
+
+#[tauri::command]
+fn balao_mostrar(app: AppHandle, aviso: serde_json::Value) -> bool {
+    if notificacoes::ocupado() || jogo::jogando() { return false; }
+    let _ = app.emit_to("balao", "balao-novo", aviso);
+    true
+}
+
+#[tauri::command]
+fn balao_tamanho(app: AppHandle, h: f64) {
+    notificacoes::tamanho(&app, h);
+}
+
+#[tauri::command]
+fn notificacao_clicada(app: AppHandle, id: u32) {
+    notificacoes::clicada(&app, id);
+}
+
+#[tauri::command]
+async fn navegadores() -> Vec<sistema::ItemMesa> {
+    sistema::navegadores()
 }
 
 /// claro/escuro dos sites: a preferência fica no perfil do WebView2, que todas as abas compartilham
@@ -237,7 +297,7 @@ async fn midia_acao(acao: String) -> bool {
 
 #[tauri::command]
 fn mais_usados(estado: tauri::State<std::sync::Arc<extras::EstadoUso>>) -> Vec<extras::Programa> {
-    estado.mais_usados(10)
+    estado.mais_usados(60)
 }
 
 #[tauri::command]
@@ -267,7 +327,7 @@ fn web_recarregar(app: AppHandle, nome: String) {
 
 fn criar_janela(app: &tauri::App) -> tauri::Result<()> {
     let janela = tauri::window::WindowBuilder::new(app, "main")
-        .title("Hub Casa")
+        .title("Hub Home")
         .inner_size(BOLHA, BOLHA)
         // sem isto o Windows impõe largura mínima de ~136 px e a bolinha fica com sobra invisível dos lados
         .min_inner_size(BOLHA, BOLHA)
@@ -300,21 +360,21 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| mostrar(app)))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .invoke_handler(tauri::generate_handler![
             dados_ler, dados_gravar, abrir, area_de_trabalho, instalados, descrever, copiar_capa, steam_jogos, steam_capa, icone, guardar, guardar_admin, devolver,
             pasta_guardados, web_mostrar, web_esconder, web_recarregar, web_fechar, midia_info, midia_acao,
-            mais_usados, integracao_segredo, integracao_enviar, tema_sites, protocolos
+            mais_usados, integracao_segredo, integracao_enviar, tema_sites, protocolos,
+            web_preparar, balao_mostrar, balao_tamanho, notificacao_clicada, navegadores, jogos_conhecidos, modo_jogo
         ])
         .setup(|app| {
-            let abrir_m = MenuItem::with_id(app, "abrir", "Abrir o Hub Casa", true, None::<&str>)?;
+            let abrir_m = MenuItem::with_id(app, "abrir", "Abrir o Hub Home", true, None::<&str>)?;
             let separador = PredefinedMenuItem::separator(app)?;
-            let sair = MenuItem::with_id(app, "sair", "Fechar o Hub Casa", true, None::<&str>)?;
+            let sair = MenuItem::with_id(app, "sair", "Fechar o Hub Home", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&abrir_m, &separador, &sair])?;
             TrayIconBuilder::with_id("principal")
                 .icon(app.default_window_icon().unwrap().clone())
-                .tooltip("Hub Casa")
+                .tooltip("Hub Home")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, e| match e.id.as_ref() {
@@ -330,6 +390,8 @@ fn main() {
                 .build(app)?;
             if !cfg!(debug_assertions) { let _ = app.autolaunch().enable(); }
             criar_janela(app)?;
+            notificacoes::criar_balao(app)?;
+            jogo::vigiar(app.handle().clone());
             // tempo de uso dos programas: só neste PC, para montar os "mais usados" do Início
             let uso = std::sync::Arc::new(extras::EstadoUso::abrir(&pasta(app.handle())));
             app.manage(uso.clone());
@@ -356,10 +418,13 @@ fn main() {
                         let _ = ui.set_position(tauri::PhysicalPosition::new(0, 0));
                         let _ = ui.set_size(*tam);
                     }
+                    notificacoes::posicionar(w.app_handle());
                 }
+                // o balão de avisos acompanha a bolinha quando ela é arrastada
+                WindowEvent::Moved(_) => notificacoes::posicionar(w.app_handle()),
                 _ => {}
             }
         })
         .run(tauri::generate_context!())
-        .expect("erro ao iniciar o Hub Casa");
+        .expect("erro ao iniciar o Hub Home");
 }

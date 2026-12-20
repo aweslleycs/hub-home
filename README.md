@@ -6,8 +6,6 @@ Uma bolinha que fica num canto da tela do Windows e organiza o seu dia a dia: at
 carrossel, WhatsApp, Discord, Spotify, YouTube, Claude e ChatGPT em abas, e uma tela inicial com clima, lembretes,
 agenda, notas e o que está tocando. A ideia é deixar a área de trabalho vazia sem perder nada de vista.
 
-No Windows o app aparece com o nome **Hub Casa**.
-
 | Início | Atalhos em carrossel | Modo claro |
 | :---: | :---: | :---: |
 | ![Tela Início](docs/prints/inicio.png) | ![Carrossel de jogos](docs/prints/carrossel.png) | ![Início no modo claro](docs/prints/inicio-claro.png) |
@@ -19,6 +17,8 @@ No Windows o app aparece com o nome **Hub Casa**.
 - [Início](#início)
 - [Atalhos](#atalhos)
 - [Abas de sites](#abas-de-sites)
+- [Notificações](#notificações)
+- [Modo jogo](#modo-jogo)
 - [Integrações](#integrações)
 - [Aparência](#aparência)
 - [Teclado e mouse](#teclado-e-mouse)
@@ -30,7 +30,7 @@ No Windows o app aparece com o nome **Hub Casa**.
 
 ## Baixar e instalar
 
-1. Baixe o `Hub Casa_x.y.z_x64-setup.exe` na página de [Releases](../../releases).
+1. Baixe o `Hub.Home_x.y.z_x64-setup.exe` na página de [Releases](../../releases).
 2. Rode o instalador. Ele instala só para o seu usuário e não pede administrador.
 3. O instalador não é assinado digitalmente, então o Windows pode mostrar "O Windows protegeu o computador".
    Clique em **Mais informações → Executar assim mesmo**.
@@ -68,10 +68,12 @@ A primeira aba junta o que você olha várias vezes por dia.
   botões anterior, tocar/pausar e próxima. Usa os controles de mídia do próprio Windows.
 - **Ações rápidas:** webhooks marcados como botão (por exemplo, "Luz da sala" acionando uma automação do Home
   Assistant). Veja [Integrações](#integrações).
-- **Mais usados:** o app mede quanto tempo cada programa fica em primeiro plano e monta a lista sozinho. O tempo com
-  o PC parado (mais de 3 minutos sem mexer) não conta, e os números antigos vão perdendo peso, então a lista
-  acompanha o que você usa agora. Antes de ter medição, mostra o que você abriu pelo Hub.
-- **Lembretes:** com data e hora, o Windows mostra uma notificação. Sem data, viram uma lista de tarefas.
+- **Mais usados:** um carrossel igual ao dos Atalhos, com todos os programas medidos (gire com a roda, arrastando ou
+  com ← →; Enter abre). O app mede quanto tempo cada programa fica em primeiro plano. O tempo com o PC parado (mais
+  de 3 minutos sem mexer) não conta, e os números antigos vão perdendo peso, então a lista acompanha o que você usa
+  agora. Apps da Microsoft Store aparecem com o nome e o ícone certos (WhatsApp, Terminal...). Antes de ter medição,
+  mostra o que você abriu pelo Hub.
+- **Lembretes:** com data e hora, avisam no balão de notificações do Hub. Sem data, viram uma lista de tarefas.
 - **Agenda:** a semana à vista, com aviso 15 minutos antes de cada compromisso. Compromissos com mais de 7 dias são
   apagados sozinhos.
 - **Notas:** blocos de texto que salvam enquanto você digita. A primeira linha é o título. Com uma integração
@@ -84,6 +86,8 @@ A primeira aba junta o que você olha várias vezes por dia.
 | ![Categorias](docs/prints/atalhos.png) | ![Carrossel](docs/prints/carrossel.png) |
 
 - **Categorias:** Jogos, Navegadores e Programas já vêm prontas. Crie quantas quiser em **Nova categoria**.
+- **Navegadores:** o Hub lê no registro do Windows quais navegadores estão instalados (Chrome, Edge, Firefox, Brave,
+  Opera, Vivaldi...) e coloca cada um na categoria Navegadores uma única vez. Se você tirar um de lá, ele não volta.
 - **Carrossel:** clique numa categoria. Gire com a roda do mouse, arrastando ou com ← →. Clique no item do meio ou
   aperte Enter para abrir. Digitar uma letra pula para o item com aquela inicial.
 - **Busca:** o campo do topo procura em todas as categorias.
@@ -130,6 +134,38 @@ Os ícones no topo abrem sites dentro do próprio painel, cada um no seu tamanho
   Windows.
 - O botão de recarregar, no topo, recarrega a aba aberta.
 
+## Notificações
+
+Os sites com o sino ligado ficam abertos em segundo plano (o WhatsApp e o Discord já vêm assim) e avisam mesmo
+com o painel fechado. O aviso aparece num balão ao lado da bolinha:
+
+- **Balão:** mostra o site, a hora, quem mandou e o começo da mensagem. Até 4 avisos ficam empilhados; mensagens
+  repetidas da mesma conversa não se acumulam.
+- **Fechar:** o **X** fecha um aviso; **Limpar** fecha todos. Clicar no aviso abre o painel direto na aba do site.
+- **Acompanha a bolinha:** arraste a bolinha e o balão vai junto, sempre do lado que tiver espaço na tela.
+- **Sem roubar o foco:** o balão aparece sem tirar o cursor de onde você está digitando.
+- **Por site:** em **Aparência → Abas de sites**, o sino de cada site liga ou desliga os avisos dele.
+- **Silenciar tudo:** o botão **Silenciar** do balão, ou **Aparência → Notificações**, cala todos os avisos (sites,
+  lembretes e agenda). Os sites deixam de ficar abertos em segundo plano enquanto estiver silenciado.
+- Se a aba do site já está aberta na sua frente, o aviso não aparece.
+
+Os avisos vêm do próprio WebView2: o Hub não lê suas conversas, só o título e o texto que o site manda para a
+notificação.
+
+## Modo jogo
+
+Com um jogo na frente, o Hub sai do caminho sozinho:
+
+- **Quando entra:** jogo ou app em tela cheia (exclusiva ou sem borda), apresentação ou "Não incomodar" do Windows,
+  ou um jogo em janela que esteja na categoria Jogos ou instalado pela Steam, Epic, Riot, Xbox, GOG, Ubisoft ou EA.
+- **O que muda:** a bolinha e o balão somem sem tirar o foco do jogo; as páginas param de desenhar; os sites passam
+  a usar o mínimo de memória; o processo do Hub cai para prioridade abaixo do normal com EcoQoS (o Windows dá a CPU
+  para o jogo primeiro); a leitura do que está tocando para.
+- **Avisos:** as notificações continuam chegando e esperam. Aparecem todas quando o jogo sai da frente.
+- **Quando sai:** alguns segundos depois de fechar o jogo ou trocar de janela, tudo volta como estava. Telas de
+  carregamento que piscam fora da tela cheia não fazem a bolinha aparecer.
+- Precisa do Hub no meio da partida? Ícone da bandeja → **Abrir**. Ele fica visível até o jogo sair da frente.
+
 ## Integrações
 
 ![Integrações](docs/prints/integracoes.png)
@@ -160,7 +196,7 @@ pedir.
 
 ```json
 {
-  "origem": "Hub Casa",
+  "origem": "Hub Home",
   "evento": "nota",
   "titulo": "Lista do mercado",
   "texto": "Café, arroz, frutas, pão",
@@ -234,7 +270,7 @@ Tudo fica em `%APPDATA%\dev.hubcasa.app\`:
 O login dos sites fica em `%LOCALAPPDATA%\dev.hubcasa.app\`. As credenciais das integrações ficam no Gerenciador de
 Credenciais do Windows.
 
-**Desinstalar:** em Configurações → Aplicativos → Hub Casa. As pastas acima continuam no PC caso você reinstale;
+**Desinstalar:** em Configurações → Aplicativos → Hub Home. As pastas acima continuam no PC caso você reinstale;
 apague-as para remover tudo. Antes de desinstalar, devolva os atalhos guardados (clique direito → Tirar do Hub).
 
 ## Perguntas frequentes
@@ -246,12 +282,13 @@ e senha ou pelo QR code (WhatsApp, Discord).
 **Um programa não aparece em Instalados.**
 A lista é a mesma do Menu Iniciar. Se ele não tem atalho lá, arraste o `.exe` ou o atalho para cima da bolinha.
 
-**O lembrete não avisou.**
-Confira se as notificações do Windows estão ligadas para o Hub Casa (Configurações → Sistema → Notificações). O Hub
-precisa estar rodando (ele fica na bandeja).
+**O lembrete ou o WhatsApp não avisou.**
+Confira se **Silenciar todas** está desligado em **Aparência → Notificações** e se o sino do site está ligado. O Hub
+precisa estar rodando (ele fica na bandeja). Durante um jogo, os avisos esperam o jogo sair da frente.
 
 **A bolinha sumiu.**
-Ela fica sempre por cima das janelas. Se não aparecer, use o ícone da bandeja → **Abrir**.
+Ela fica sempre por cima das janelas, menos no [modo jogo](#modo-jogo), quando some de propósito e volta sozinha
+depois do jogo. Para trazer na hora, use o ícone da bandeja → **Abrir**.
 
 **Posso usar em outro PC?**
 Sim. Instale e configure de novo; os dados ficam em cada PC.

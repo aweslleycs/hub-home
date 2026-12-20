@@ -1,5 +1,5 @@
 'use strict';
-// Hub Casa: bolinha -> painel com Atalhos (categorias em carrossel), WhatsApp e Instagram.
+// Hub Home: bolinha -> painel com Atalhos (categorias em carrossel), WhatsApp e Instagram.
 // No navegador (sem Tauri) roda com dados de exemplo, para testar a interface.
 
 const TAURI = window.__TAURI__;
@@ -14,8 +14,8 @@ const TOPO = 52;
 const TAMANHOS = { inicio: [600, 680], atalhos: [600, 540] };
 // abas de sites (dá para ligar, desligar e adicionar outras em Aparência)
 const SITES_PADRAO = [
-  { id: 'whatsapp', nome: 'WhatsApp', app: 'whatsapp://', url: 'https://web.whatsapp.com/', icone: 'chat', w: 1060, h: 760, ativo: true },
-  { id: 'discord', nome: 'Discord', app: 'discord://', url: 'https://discord.com/app', icone: 'fone', w: 1100, h: 760, ativo: true },
+  { id: 'whatsapp', nome: 'WhatsApp', app: 'whatsapp://', url: 'https://web.whatsapp.com/', icone: 'chat', w: 1060, h: 760, ativo: true, notificar: true },
+  { id: 'discord', nome: 'Discord', app: 'discord://', url: 'https://discord.com/app', icone: 'fone', w: 1100, h: 760, ativo: true, notificar: true },
   { id: 'instagram', nome: 'Instagram', url: 'https://www.instagram.com/', icone: 'camera', w: 580, h: 900, ativo: true },
   { id: 'spotify', nome: 'Spotify', app: 'spotify://', url: 'https://open.spotify.com/', icone: 'musica', w: 1060, h: 760, ativo: true },
   { id: 'youtube', nome: 'YouTube', url: 'https://www.youtube.com/', icone: 'play', w: 1100, h: 760, ativo: true },
@@ -23,7 +23,7 @@ const SITES_PADRAO = [
   { id: 'chatgpt', nome: 'ChatGPT', app: 'chatgpt://', url: 'https://chatgpt.com/', icone: 'brilho', w: 1060, h: 800, ativo: true },
   { id: 'notion', nome: 'Notion', app: 'notion://', url: 'https://www.notion.so/', icone: 'pagina', w: 1060, h: 780, ativo: false },
 ];
-const SITES_VERSAO = 3;
+const SITES_VERSAO = 4;
 // listas salvas antes ganham os sites novos na ordem padrão (mantendo o que a pessoa ligou ou desligou) e o Notion sai do topo
 function migrarSites() {
   if (!dados.sites || (dados.sitesVersao || 1) >= SITES_VERSAO) return;
@@ -32,7 +32,7 @@ function migrarSites() {
     ...SITES_PADRAO.map((p) => {
       const a = antigos.find((x) => x.id === p.id);
       if (!a || (p.id === 'notion' && (dados.sitesVersao || 1) < 2)) return { ...p };
-      return { ...p, ativo: a.ativo, pc: a.pc };
+      return { ...p, ativo: a.ativo, pc: a.pc, notificar: a.notificar ?? p.notificar };
     }),
     ...antigos.filter((x) => !SITES_PADRAO.some((p) => p.id === x.id)),
   ];
@@ -108,6 +108,7 @@ function gravar() {
   gravarT = setTimeout(() => {
     const j = JSON.stringify(dados);
     if (NO_APP) invoke('dados_gravar', { json: j }).catch((e) => aviso(`Não consegui salvar: ${e}`, true));
+    if (NO_APP) informarJogos();
     else localStorage.setItem('hubcasa', j);
   }, 200);
 }
@@ -236,6 +237,7 @@ async function mostrarAba(aba, inicial = false) {
     return;
   }
   mostrarVista('web');
+  if (NO_APP) TAURI.event.emitTo('balao', 'balao-limpar', site.id).catch(() => {});
   $('#web-msg').textContent = `Carregando ${site.nome}… Você entra uma vez e o login fica salvo no Hub${['whatsapp', 'discord'].includes(site.id) ? ' (pelo QR code do celular é mais rápido)' : ''}.`;
   if (!NO_APP) { $('#web-msg').textContent = `No app, ${site.nome} aparece aqui.`; return; }
   const [lw, lh] = estado.tam;
@@ -582,6 +584,100 @@ function menuItem(e, c, it) {
     'sep',
     { rotulo: it.origem ? 'Tirar do Hub (volta para a área de trabalho)' : 'Tirar do Hub', perigo: true, acao: () => tirarItem(c, it) },
   ]);
+}
+
+// ---------- notificações dos sites (balão ao lado da bolinha) ----------
+function temaBalao() {
+  const c = getComputedStyle(document.documentElement);
+  const v = (k) => c.getPropertyValue(`--${k}`).trim();
+  return { fundo: v('fundo'), superficie: v('superficie'), texto: v('texto'), 'texto-2': v('texto-2'), 'texto-3': v('texto-3'), acento: v('acento'), borda: v('borda'), raio: v('raio-cartao') };
+}
+const simboloDe = (id) => { const s = document.getElementById(`i-${id}`); return s ? { viewBox: s.getAttribute('viewBox'), html: s.innerHTML } : null; };
+let avisosPendentes = [];
+async function mostrarBalao(n) {
+  const ok = await invoke('balao_mostrar', { aviso: { ...n, tema: temaBalao() } }).catch(() => true);
+  if (!ok) avisosPendentes.push(n); // tela cheia (jogo, apresentação): mostra quando liberar
+}
+function soltarPendentes() { if (avisosPendentes.length) { const p = avisosPendentes; avisosPendentes = []; p.forEach(mostrarBalao); } }
+setInterval(soltarPendentes, 20_000);
+
+// ---------- modo jogo: o Rust percebe o jogo na frente, esconde o Hub e avisa aqui ----------
+let jogosInformados = '';
+function informarJogos() {
+  const exes = dados.categorias.filter((c) => /jogo|game/i.test(c.nome))
+    .flatMap((c) => c.itens.flatMap((it) => [it.alvo, it.origem]))
+    .filter((x) => typeof x === 'string' && /\.exe$/i.test(x));
+  const chave = exes.join('|');
+  if (chave === jogosInformados) return;
+  jogosInformados = chave;
+  invoke('jogos_conhecidos', { lista: exes }).catch(() => {});
+}
+function ligarModoJogo() {
+  if (!NO_APP) return;
+  informarJogos();
+  TAURI.event.listen('modo-jogo', ({ payload: jogando }) => {
+    // janela escondida já não desenha; isto só garante que nenhuma animação fique rodando à toa
+    document.documentElement.classList.toggle('jogando', !!jogando);
+    if (!jogando) setTimeout(soltarPendentes, 1500);
+  });
+}
+
+// sites com sino ligado ficam abertos em segundo plano, para avisar mesmo sem a aba ter sido aberta
+function prepararSites() {
+  if (!NO_APP || dados.silenciar) return;
+  for (const x of (dados.sites || []).filter((s) => s.ativo && s.notificar && !usaApp(s))) {
+    invoke('web_preparar', { nome: x.id, url: x.url }).catch(() => {});
+  }
+}
+
+function ligarNotificacoes() {
+  $('#ap-silenciar').checked = !!dados.silenciar;
+  $('#ap-silenciar').onchange = (e) => {
+    dados.silenciar = e.target.checked; gravar();
+    if (dados.silenciar) { avisosPendentes = []; if (NO_APP) TAURI.event.emitTo('balao', 'balao-limpar', null); } else prepararSites();
+    aviso(dados.silenciar ? 'Notificações silenciadas' : 'Notificações ligadas');
+  };
+  if (!NO_APP) return;
+  TAURI.event.listen('notificacao-site', ({ payload: n }) => {
+    const s = siteDe(n.site);
+    if (dados.silenciar || !s?.notificar) return;
+    if (estado.modo === 'painel' && estado.aba === n.site) return; // já está olhando a conversa
+    mostrarBalao({ ...n, nome: s.nome, simbolo: simboloDe(s.icone || 'globo') });
+  });
+  TAURI.event.listen('hub-abrir-site', async ({ payload }) => {
+    if (payload.id) invoke('notificacao_clicada', { id: payload.id }).catch(() => {});
+    if (estado.modo === 'bolha') await abrirPainel();
+    mostrarAba(payload.site === 'hub' ? 'inicio' : payload.site);
+  });
+  TAURI.event.listen('hub-silenciar', () => {
+    dados.silenciar = true; gravar(); avisosPendentes = [];
+    $('#ap-silenciar').checked = true;
+    aviso('Notificações silenciadas. Para religar: Aparência → Notificações.');
+  });
+  prepararSites();
+}
+
+// ---------- navegadores do PC: entram sozinhos na categoria Navegadores ----------
+async function sincronizarNavegadores() {
+  if (!NO_APP) return;
+  const navs = await invoke('navegadores').catch(() => []);
+  dados.navegadoresVistos ||= [];
+  const novos = navs.filter((n) => !dados.navegadoresVistos.includes(n.caminho.toLowerCase()));
+  if (!novos.length) return;
+  let cat = dados.categorias.find((c) => /navegador/i.test(c.nome));
+  if (!cat) { cat = { id: novoId(), nome: 'Navegadores', itens: [] }; dados.categorias.push(cat); }
+  const ja = new Set(todosItens().flatMap(({ it }) => [it.alvo, it.origem].filter(Boolean).map((x) => x.toLowerCase())));
+  let entrou = 0;
+  for (const n of novos) {
+    // vistos uma vez: se a pessoa tirar o navegador do Hub, ele não volta sozinho
+    dados.navegadoresVistos.push(n.caminho.toLowerCase());
+    if (ja.has(n.caminho.toLowerCase()) || todosItens().some(({ it }) => it.nome.toLowerCase() === n.nome.toLowerCase())) continue;
+    const ic = await invoke('icone', { caminho: n.caminho }).catch(() => null);
+    cat.itens.push({ id: novoId(), nome: n.nome, alvo: n.caminho, origem: null, url: null, icone: ic });
+    entrou++;
+  }
+  gravar();
+  if (entrou && !$('#v-inicio').hidden) renderInicio();
 }
 
 // ---------- menu de contexto ----------
@@ -1056,6 +1152,7 @@ function aplicarAparencia() {
   raiz.dataset.modo = claro ? 'claro' : 'escuro';
   temaDasJanelas(claro);
   desenharRostos();
+  if (NO_APP) TAURI.event.emitTo('balao', 'balao-tema', temaBalao()).catch(() => {});
 }
 
 function renderAparencia() {
@@ -1128,7 +1225,14 @@ function renderSites() {
       modo.onclick = (e) => { e.preventDefault(); e.stopPropagation(); if (usaApp(x)) delete x.pc; else x.pc = true; if (usaApp(x) && NO_APP) invoke('web_fechar', { nome: x.id }); gravar(); renderAbas(); renderSites(); };
     }
     const sub = usaApp(x) ? 'abre o app instalado no PC' : x.url.replace(/^https:\/\//, '');
-    return el('label', { class: 'site-linha' }, cb, el('span', { class: 'site-ic' }, icone(x.icone || 'globo')), el('span', { class: 'site-nome' }, x.nome, el('small', {}, sub)), modo, tirar);
+    const sino = el('button', { type: 'button', class: `btn-icone site-sino${x.notificar ? ' on' : ''}`, 'aria-pressed': String(!!x.notificar),
+      title: x.notificar ? `${x.nome} pode mandar notificações. Clique para desligar.` : `${x.nome} não manda notificações. Clique para ligar.`, 'aria-label': `Notificações do ${x.nome}` }, icone(x.notificar ? 'sino' : 'sino-off'));
+    sino.onclick = (e) => {
+      e.preventDefault(); e.stopPropagation();
+      x.notificar = !x.notificar; gravar(); renderSites(); prepararSites();
+      aviso(x.notificar ? `${x.nome} vai avisar no balão` : `${x.nome} não vai mais avisar`);
+    };
+    return el('label', { class: 'site-linha' }, cb, el('span', { class: 'site-ic' }, icone(x.icone || 'globo')), el('span', { class: 'site-nome' }, x.nome, el('small', {}, sub)), modo, usaApp(x) ? el('span') : sino, tirar);
   }));
 }
 
@@ -1222,6 +1326,9 @@ async function iniciar() {
   ligarSoltar();
   renderAbas();
   lerApps();
+  ligarNotificacoes();
+  ligarModoJogo();
+  sincronizarNavegadores();
   window.Inicio?.iniciar();
   $('#b-fechar').onclick = recolher;
   $('#b-fixar').onclick = () => { estado.fixo = !estado.fixo; $('#b-fixar').setAttribute('aria-pressed', estado.fixo); aviso(estado.fixo ? 'Fica aberto até você recolher' : 'Recolhe ao clicar fora'); };

@@ -1,4 +1,4 @@
-// Hub Casa: o que está tocando (controles de mídia do Windows), tempo de uso dos programas e integrações.
+// Hub Home: o que está tocando (controles de mídia do Windows), tempo de uso dos programas e integrações.
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
@@ -91,7 +91,7 @@ pub fn midia_acao(_: String) -> bool { false }
 
 // ---------- tempo de uso: qual programa está em primeiro plano, a cada 15 s (só no seu PC) ----------
 const IGNORAR: &[&str] = &[
-    "explorer.exe", "hub-casa.exe", "applicationframehost.exe", "lockapp.exe", "searchhost.exe", "shellexperiencehost.exe",
+    "explorer.exe", "hub-casa.exe", "hub-home.exe", "applicationframehost.exe", "lockapp.exe", "searchhost.exe", "shellexperiencehost.exe",
     "startmenuexperiencehost.exe", "textinputhost.exe", "searchapp.exe", "systemsettings.exe", "taskmgr.exe", "dwm.exe",
     "rundll32.exe", "consent.exe", "openwith.exe", "widgets.exe", "shellhost.exe",
 ];
@@ -114,6 +114,16 @@ pub struct Programa {
     exe: String,
     nome: String,
     minutos: u32,
+    /// app da Microsoft Store (pasta WindowsApps): família do pacote, para abrir e pegar o ícone pelo AppID
+    pacote: Option<String>,
+}
+
+/// C:\\Program Files\\WindowsApps\\5319275A.WhatsAppDesktop_2.24_x64__cv1g1gvanyjgm\\WhatsApp.Root.exe -> 5319275A.WhatsAppDesktop_cv1g1gvanyjgm
+fn pacote_de(exe: &str) -> Option<String> {
+    let i = exe.to_lowercase().find("\\windowsapps\\")?;
+    let pasta = exe[i + 13..].split('\\').next()?;
+    let partes: Vec<&str> = pasta.split('_').collect();
+    (partes.len() >= 3).then(|| format!("{}_{}", partes[0], partes[partes.len() - 1]))
 }
 
 fn hoje() -> u64 {
@@ -152,10 +162,18 @@ impl EstadoUso {
         v.sort_by(|a, b| b.1.partial_cmp(a.1).unwrap_or(std::cmp::Ordering::Equal));
         v.into_iter().take(n).map(|(exe, s)| Programa {
             exe: exe.clone(),
-            nome: u.nomes.get(exe).cloned().unwrap_or_else(|| nome_do_exe(exe)),
+            nome: limpar_nome(&u.nomes.get(exe).cloned().unwrap_or_else(|| nome_do_exe(exe))),
             minutos: (*s / 60.0).round() as u32,
+            pacote: pacote_de(exe),
         }).collect()
     }
+}
+
+/// "WhatsApp.Root" -> "WhatsApp"
+fn limpar_nome(n: &str) -> String {
+    let n = n.trim();
+    let n = n.strip_suffix(".exe").unwrap_or(n);
+    n.strip_suffix(".Root").unwrap_or(n).to_string()
 }
 
 fn nome_do_exe(exe: &str) -> String {
@@ -274,7 +292,7 @@ pub fn integracao_enviar(id: &str, tipo: &str, publico: &serde_json::Value, even
                 .send_json(serde_json::json!({ "children": blocos }))
         }
         "discord" => agente.post(https(&texto(&sec, "url"))?)
-            .send_json(serde_json::json!({ "username": "Hub Casa", "content": cortar(&format!("**{titulo}**\n{corpo}"), 2000) })),
+            .send_json(serde_json::json!({ "username": "Hub Home", "content": cortar(&format!("**{titulo}**\n{corpo}"), 2000) })),
         "slack" => agente.post(https(&texto(&sec, "url"))?)
             .send_json(serde_json::json!({ "text": cortar(&format!("*{titulo}*\n{corpo}"), 3900) })),
         "telegram" => agente.post(&format!("https://api.telegram.org/bot{}/sendMessage", texto(&sec, "token")))
@@ -292,7 +310,7 @@ pub fn integracao_enviar(id: &str, tipo: &str, publico: &serde_json::Value, even
             let mut req = agente.post(https(&texto(&sec, "url"))?);
             let token = texto(&sec, "token");
             if !token.is_empty() { req = req.set("Authorization", &format!("Bearer {token}")); }
-            req.send_json(serde_json::json!({ "origem": "Hub Casa", "evento": evento, "titulo": titulo, "texto": corpo, "quando": quando }))
+            req.send_json(serde_json::json!({ "origem": "Hub Home", "evento": evento, "titulo": titulo, "texto": corpo, "quando": quando }))
         }
         _ => return Err("tipo de integração desconhecido".into()),
     };

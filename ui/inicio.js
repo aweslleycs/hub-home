@@ -1,5 +1,5 @@
 'use strict';
-// Hub Casa: aba Início. Saudação, previsão do tempo (Open-Meteo, sem chave), o que está tocando, programas mais usados
+// Hub Home: aba Início. Saudação, previsão do tempo (Open-Meteo, sem chave), o que está tocando, programas mais usados
 // (tempo de uso medido pelo app), lembretes e agenda com aviso do Windows, notas, e integrações
 // que cada pessoa conecta (Notion, webhook, Discord, Slack, Telegram, ntfy) para receber notas, avisos e ações.
 // Usa as funções globais do app.js ($, el, icone, invoke, dados, gravar, aviso...), chamadas só depois de ele carregar.
@@ -99,7 +99,7 @@ window.Inicio = (() => {
     if (l.includes('msedge') || l.includes('edge')) return 'Edge';
     if (l.includes('brave')) return 'Brave';
     if (l.includes('firefox')) return 'Firefox';
-    if (l.includes('hub-casa') || l.includes('hubcasa')) return 'Hub Casa';
+    if (l.includes('hub-casa') || l.includes('hub-home') || l.includes('hubcasa')) return 'Hub Home';
     return id.split(/[\\!.]/).filter(Boolean).slice(-2, -1)[0] || '';
   };
   async function lerMidia() {
@@ -126,40 +126,116 @@ window.Inicio = (() => {
   }
 
   // ---------- mais usados ----------
+  // ---------- mais usados: carrossel como o dos Atalhos ----------
+  const usados = { lista: [], i: 0, els: [], arrasto: null };
+  let instaladosCache = null;
+  // app da Microsoft Store (ex.: WhatsApp de desktop): nome e AppID pela lista do Menu Iniciar
+  async function appDoPacote(pfn) {
+    instaladosCache ||= invoke('instalados').catch(() => []);
+    const pre = `shell:appsfolder\\${pfn.toLowerCase()}!`;
+    return (await instaladosCache).find((i) => i.caminho.toLowerCase().startsWith(pre));
+  }
+
   async function carregarUsados() {
-    const box = $('#c-usados');
     let lista = NO_APP ? await invoke('mais_usados').catch(() => []) : [];
+    for (const p of lista.filter((x) => x.pacote)) {
+      const app = await appDoPacote(p.pacote);
+      p.alvo = app?.caminho || `shell:AppsFolder\\${p.pacote}!App`;
+      if (app) p.nome = app.nome;
+    }
     if (!lista.length) {
       // ainda sem medição: usa o que foi aberto pelo Hub
-      lista = todosItens().map(({ it }) => it).filter((it) => it.usos).sort((a, b) => b.usos - a.usos).slice(0, 10)
+      lista = todosItens().map(({ it }) => it).filter((it) => it.usos).sort((a, b) => b.usos - a.usos)
         .map((it) => ({ item: it, nome: it.nome }));
     }
-    if (!lista.length) {
-      box.replaceChildren(el('p', { class: 'vazio-casa', style: 'grid-column: 1 / -1' }, 'Use o PC normalmente: os programas que você mais usa aparecem aqui.'));
+    const antes = usados.lista[usados.i]?.nome;
+    usados.lista = lista;
+    usados.i = Math.max(0, lista.findIndex((p) => p.nome === antes));
+    montarUsados();
+  }
+
+  function montarUsados() {
+    const box = $('#c-usados');
+    if (!usados.lista.length) {
+      usados.els = [];
+      box.replaceChildren(el('p', { class: 'vazio-casa' }, 'Use o PC normalmente: os programas que você mais usa aparecem aqui.'));
+      $('#c-usado-nome').textContent = ''; $('#c-usado-tempo').textContent = '';
       return;
     }
-    box.replaceChildren(...lista.map((p) => {
+    usados.els = usados.lista.map((p, i) => {
       const fig = p.item ? miniatura(p.item) : el('div', { class: 'sem-icone' }, (p.nome[0] || '?').toUpperCase());
-      const b = el('button', { class: 'usado', title: p.minutos != null ? `${p.nome}: ${tempoUso(p.minutos)} recentemente` : p.nome }, fig, el('span', {}, p.nome));
-      b.onclick = () => (p.item ? lancar(p.item) : abrirExe(p));
-      if (p.exe && NO_APP) invoke('icone', { caminho: p.exe }).then((ic) => { if (ic) { const im = el('img', { alt: '', src: src(ic) }); fig.replaceWith(im); } }).catch(() => {});
+      const b = el('button', { class: 'usado', role: 'option', tabindex: '-1', 'aria-label': p.nome }, fig);
+      b.onclick = () => { if (usados.arrastou) return; i === usados.i ? abrirUsado(p) : girarUsados(i); };
+      const origem = p.alvo || p.exe;
+      if (!p.item && origem && NO_APP) invoke('icone', { caminho: origem }).then((ic) => { if (ic) fig.replaceWith(el('img', { alt: '', src: src(ic) })); }).catch(() => {});
       return b;
-    }));
+    });
+    const seta = (dir, rot) => {
+      const b = el('button', { class: 'btn-icone usados-seta', 'data-dir': dir, 'aria-label': rot, title: rot }, icone(dir < 0 ? 'anterior' : 'proxima'));
+      b.onclick = (e) => { e.stopPropagation(); girarUsados(usados.i + dir); };
+      return b;
+    };
+    box.replaceChildren(seta(-1, 'Anterior'), ...usados.els, seta(1, 'Próximo'));
+    posicionarUsados();
   }
-  const tempoUso = (m) => (m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`);
-  async function abrirExe(p) {
-    try { await invoke('abrir', { alvo: p.exe }); aviso(`Abrindo ${p.nome}`); if (!estado.fixo) setTimeout(recolher, 420); }
+
+  function posicionarUsados() {
+    usados.els.forEach((b, i) => {
+      const d = i - usados.i, a = Math.abs(d);
+      b.style.transform = `translateX(calc(-50% + ${d * 84}px)) translateZ(${-a * 46}px) rotateY(${d === 0 ? 0 : d < 0 ? 22 : -22}deg) scale(${1 - Math.min(a, 4) * 0.08})`;
+      b.style.opacity = a > 3 ? 0 : String(1 - a * 0.2);
+      b.style.zIndex = String(20 - a);
+      b.style.pointerEvents = a > 3 ? 'none' : '';
+      b.classList.toggle('centro', d === 0);
+      b.setAttribute('aria-selected', String(d === 0));
+    });
+    const p = usados.lista[usados.i];
+    $('#c-usado-nome').textContent = p?.nome || '';
+    $('#c-usado-tempo').textContent = p?.minutos != null ? `${tempoUso(p.minutos)} de uso recente` : p?.item ? 'aberto pelo Hub' : '';
+    $('#c-n-usados').textContent = usados.lista.length ? `${usados.i + 1} de ${usados.lista.length}` : '';
+  }
+  function girarUsados(i) {
+    const n = Math.max(0, Math.min(usados.lista.length - 1, i));
+    if (n === usados.i) return;
+    usados.i = n; posicionarUsados();
+  }
+  function ligarUsados() {
+    const box = $('#c-usados');
+    let acumulado = 0, ultimo = 0;
+    box.addEventListener('wheel', (e) => {
+      if (usados.lista.length < 2) return;
+      e.preventDefault();
+      acumulado += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      const agora = performance.now();
+      if (Math.abs(acumulado) >= 40 && agora - ultimo > 90) { girarUsados(usados.i + Math.sign(acumulado)); acumulado = 0; ultimo = agora; }
+    }, { passive: false });
+    box.addEventListener('pointerdown', (e) => { if (e.button === 0) { usados.arrasto = e.clientX; usados.arrastou = false; } });
+    addEventListener('pointermove', (e) => {
+      if (usados.arrasto == null) return;
+      const dx = e.clientX - usados.arrasto;
+      if (Math.abs(dx) > 56) { girarUsados(usados.i - Math.sign(dx)); usados.arrasto = e.clientX; usados.arrastou = true; }
+    });
+    addEventListener('pointerup', () => { usados.arrasto = null; setTimeout(() => (usados.arrastou = false), 0); });
+    box.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { girarUsados(usados.i + (e.key === 'ArrowLeft' ? -1 : 1)); e.preventDefault(); }
+      else if (e.key === 'Enter' && usados.lista[usados.i]) abrirUsado(usados.lista[usados.i]);
+      else if (e.key === 'Home' || e.key === 'End') { girarUsados(e.key === 'Home' ? 0 : usados.lista.length - 1); e.preventDefault(); }
+      if (e.key !== 'Escape') e.stopPropagation();
+    });
+  }
+  const tempoUso = (m) => (m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : m < 1 ? 'menos de 1 min' : `${m} min`);
+  async function abrirUsado(p) {
+    if (p.item) return lancar(p.item, usados.els[usados.i]);
+    try { await invoke('abrir', { alvo: p.alvo || p.exe }); aviso(`Abrindo ${p.nome}`); if (!estado.fixo) setTimeout(recolher, 420); }
     catch (e) { aviso(`${p.nome}: ${e}`, true); }
   }
 
   // ---------- avisos do Windows ----------
-  async function notificar(titulo, corpo) {
-    if (!NO_APP || !TAURI.notification) return aviso(`${titulo}: ${corpo}`);
-    try {
-      const n = TAURI.notification;
-      if (!(await n.isPermissionGranted())) await n.requestPermission();
-      n.sendNotification({ title: titulo, body: corpo });
-    } catch { aviso(`${titulo}: ${corpo}`); }
+  // lembretes e agenda avisam no mesmo balão dos sites (respeita "silenciar todas" e espera jogo em tela cheia)
+  function notificar(titulo, corpo) {
+    if (dados.silenciar) return;
+    if (!NO_APP) return aviso(`${titulo}: ${corpo}`);
+    mostrarBalao({ id: 0, site: 'hub', nome: 'Hub Home', titulo, corpo, simbolo: simboloDe('sino') });
   }
 
   function vigiar() {
@@ -198,7 +274,7 @@ window.Inicio = (() => {
     const lista = [...dados.lembretes].sort((a, b) => (a.feito - b.feito) || ((a.quando || '9') < (b.quando || '9') ? -1 : 1));
     const pendentes = lista.filter((l) => !l.feito).length;
     $('#c-n-lemb').textContent = pendentes ? `${pendentes} pendente${pendentes === 1 ? '' : 's'}` : '';
-    if (!lista.length) return box.replaceChildren(el('li', { class: 'vazio-casa', style: 'display:block' }, 'Nada para lembrar. Com data e hora, o Windows te avisa.'));
+    if (!lista.length) return box.replaceChildren(el('li', { class: 'vazio-casa', style: 'display:block' }, 'Nada para lembrar. Com data e hora, o Hub te avisa no balão.'));
     box.replaceChildren(...lista.map((l) => {
       const cb = el('input', { type: 'checkbox', checked: !!l.feito, 'aria-label': `Feito: ${l.texto}` });
       cb.onchange = () => { l.feito = cb.checked; gravar(); renderLembretes(); };
@@ -364,7 +440,7 @@ window.Inicio = (() => {
         const testar = el('button', { class: 'btn btn-texto btn-testar', title: 'Mandar uma mensagem de teste' }, 'Testar');
         testar.onclick = async () => {
           testar.disabled = true;
-          try { await enviar(i, 'teste', 'Hub Casa conectado', 'Mensagem de teste do Hub Casa.'); aviso(`${i.nome}: teste enviado`); } catch (e) { aviso(`${i.nome}: ${e}`, true); }
+          try { await enviar(i, 'teste', 'Hub Home conectado', 'Mensagem de teste do Hub Home.'); aviso(`${i.nome}: teste enviado`); } catch (e) { aviso(`${i.nome}: ${e}`, true); }
           testar.disabled = false;
         };
         const tirar = el('button', { class: 'btn-icone', title: 'Remover', 'aria-label': `Remover ${i.nome}` }, icone('lixo'));
@@ -413,7 +489,7 @@ window.Inicio = (() => {
       try {
         if (NO_APP) await invoke('integracao_segredo', { id: integ.id, segredos });
         if (t.teste) {
-          try { await enviar(integ, 'teste', 'Hub Casa conectado', 'A partir de agora o Hub Casa manda mensagens por aqui.'); } catch (err) {
+          try { await enviar(integ, 'teste', 'Hub Home conectado', 'A partir de agora o Hub Home manda mensagens por aqui.'); } catch (err) {
             if (NO_APP) await invoke('integracao_segredo', { id: integ.id, segredos: {} }).catch(() => {});
             throw err;
           }
@@ -437,6 +513,7 @@ window.Inicio = (() => {
     garantir();
     ligarCidade();
     ligarIntegracoes();
+    ligarUsados();
     // segura o painel aberto enquanto um seletor de data/hora do Windows estiver aberto
     for (const id of ['#c-lemb-quando', '#c-ag-data', '#c-ag-hora']) {
       $(id).addEventListener('focus', () => (estado.segurar = true));
@@ -470,6 +547,11 @@ window.Inicio = (() => {
     for (const id of ['#c-lemb-txt', '#c-ag-titulo', '#c-cidade-q']) $(id).addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
     vigiar();
     setInterval(vigiar, 20_000); // roda sempre, mesmo com o painel recolhido
+    // no modo jogo a leitura do que está tocando para; volta quando o jogo sai da frente
+    if (NO_APP) TAURI.event.listen('modo-jogo', ({ payload: jogando }) => {
+      if (jogando && timerMidia) { clearInterval(timerMidia); timerMidia = -1; }
+      else if (!jogando && timerMidia === -1) comecarMidia();
+    });
   }
 
   function mostrar() {
@@ -486,7 +568,7 @@ window.Inicio = (() => {
     renderAcoes();
   }
 
-  function sair() { clearInterval(timerMidia); timerMidia = 0; }
+  function sair() { if (timerMidia > 0) clearInterval(timerMidia); timerMidia = 0; }
 
   return { iniciar, mostrar, sair };
 })();
