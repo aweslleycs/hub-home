@@ -424,6 +424,8 @@ fn main() {
                         // a tecla da paleta: traz o Hub para a frente com a busca aberta
                         jogo::liberar(app);
                         if let Some(w) = app.get_window("main") { let _ = w.show(); let _ = w.set_focus(); }
+                        // o teclado vai para a janela; sem isto ele não chega ao webview da interface
+                        if let Some(v) = app.get_webview("ui") { let _ = v.set_focus(); }
                         let _ = app.emit_to("ui", "paleta", ());
                     }
                 })
