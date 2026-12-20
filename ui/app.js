@@ -32,7 +32,7 @@ function migrarSites() {
     ...SITES_PADRAO.map((p) => {
       const a = antigos.find((x) => x.id === p.id);
       if (!a || (p.id === 'notion' && (dados.sitesVersao || 1) < 2)) return { ...p };
-      return { ...p, ativo: a.ativo, web: a.web };
+      return { ...p, ativo: a.ativo, pc: a.pc };
     }),
     ...antigos.filter((x) => !SITES_PADRAO.some((p) => p.id === x.id)),
   ];
@@ -40,10 +40,10 @@ function migrarSites() {
   gravar();
 }
 const siteDe = (id) => (dados.sites || []).find((x) => x.id === id);
-// site com app instalado no PC (Discord, Spotify, WhatsApp...): o ícone abre o app, já logado, em vez da versão web
+// por padrão os sites abrem dentro do Hub; quem tem o app instalado no PC pode escolher que o ícone abra o app
 const esquema = (u) => (u || '').split(':')[0];
 const temApp = (x) => !!x?.app && !!estado.apps?.has(esquema(x.app));
-const usaApp = (x) => temApp(x) && !x.web;
+const usaApp = (x) => temApp(x) && !!x.pc;
 async function lerApps() {
   if (!NO_APP) return;
   const lista = [...new Set([...SITES_PADRAO, ...(dados.sites || [])].map((x) => esquema(x.app)).filter(Boolean))];
@@ -236,7 +236,7 @@ async function mostrarAba(aba, inicial = false) {
     return;
   }
   mostrarVista('web');
-  $('#web-msg').textContent = `Carregando ${site.nome}… Na primeira vez, entre com a sua conta: ela fica salva.`;
+  $('#web-msg').textContent = `Carregando ${site.nome}… Você entra uma vez e o login fica salvo no Hub${['whatsapp', 'discord'].includes(site.id) ? ' (pelo QR code do celular é mais rápido)' : ''}.`;
   if (!NO_APP) { $('#web-msg').textContent = `No app, ${site.nome} aparece aqui.`; return; }
   const [lw, lh] = estado.tam;
   await invoke('web_mostrar', { nome: site.id, url: site.url, x: 6, y: TOPO, w: lw - 12, h: lh - TOPO - 6 }).catch((e) => aviso(String(e), true));
@@ -1124,10 +1124,10 @@ function renderSites() {
     if (tirar.tagName === 'BUTTON') tirar.onclick = () => { dados.sites.splice(i, 1); if (NO_APP) invoke('web_fechar', { nome: x.id }); gravar(); renderAbas(); renderSites(); };
     let modo = el('span');
     if (temApp(x)) {
-      modo = el('button', { type: 'button', class: `site-modo${usaApp(x) ? ' app' : ''}`, title: usaApp(x) ? 'Abre o app instalado no PC (já logado). Clique para abrir dentro do Hub.' : 'Abre dentro do Hub. Clique para abrir o app instalado no PC.' }, usaApp(x) ? 'App do PC' : 'No Hub');
-      modo.onclick = (e) => { e.preventDefault(); e.stopPropagation(); if (usaApp(x)) x.web = true; else delete x.web; if (usaApp(x) && NO_APP) invoke('web_fechar', { nome: x.id }); gravar(); renderAbas(); renderSites(); };
+      modo = el('button', { type: 'button', class: `site-modo${usaApp(x) ? ' app' : ''}`, title: usaApp(x) ? 'O ícone abre o app instalado no PC. Clique para voltar a abrir dentro do Hub.' : 'Abre dentro do Hub. Clique para o ícone abrir o app instalado no PC.' }, usaApp(x) ? 'App do PC' : 'No Hub');
+      modo.onclick = (e) => { e.preventDefault(); e.stopPropagation(); if (usaApp(x)) delete x.pc; else x.pc = true; if (usaApp(x) && NO_APP) invoke('web_fechar', { nome: x.id }); gravar(); renderAbas(); renderSites(); };
     }
-    const sub = usaApp(x) ? 'abre o app instalado' : x.url.replace(/^https:\/\//, '');
+    const sub = usaApp(x) ? 'abre o app instalado no PC' : x.url.replace(/^https:\/\//, '');
     return el('label', { class: 'site-linha' }, cb, el('span', { class: 'site-ic' }, icone(x.icone || 'globo')), el('span', { class: 'site-nome' }, x.nome, el('small', {}, sub)), modo, tirar);
   }));
 }
