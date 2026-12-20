@@ -131,15 +131,14 @@ const RUIDO: &[&str] = &[
 /// programas instalados: a mesma lista do Menu Iniciar (Win32, Microsoft Store e atalhos da Steam)
 pub fn instalados() -> Vec<ItemMesa> {
     let mut c = std::process::Command::new("powershell");
-    c.args(["-NoProfile", "-NonInteractive", "-Command",
+    c.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",
         "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-StartApps | Select-Object Name,AppID | ConvertTo-Json -Compress"]);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         c.creation_flags(0x0800_0000);
     }
-    let Ok(saida) = c.output() else { return vec![] };
-    let texto = String::from_utf8_lossy(&saida.stdout);
+    let texto = c.output().map(|s| String::from_utf8_lossy(&s.stdout).into_owned()).unwrap_or_default();
     let v: serde_json::Value = serde_json::from_str(texto.trim()).unwrap_or(serde_json::Value::Null);
     let lista = match v { serde_json::Value::Array(a) => a, o @ serde_json::Value::Object(_) => vec![o], _ => vec![] };
     let destinos = destinos_menu_iniciar();
@@ -163,6 +162,12 @@ pub fn instalados() -> Vec<ItemMesa> {
         let sugestao = if sistema { "Programas".to_string() } else { sugestao };
         Some(ItemMesa { nome, caminho, tipo: tipo.into(), url, sugestao, publica: false, mesa: false, icone_de: None })
     }).collect();
+    // PowerShell bloqueado (política de empresa) ou ausente: lê os atalhos das pastas do Menu Iniciar
+    if itens.is_empty() {
+        for it in atalhos_menu_iniciar() {
+            if vistos.insert(it.nome.to_lowercase()) { itens.push(it); }
+        }
+    }
     for j in jogos_epic() {
         if vistos.insert(j.nome.to_lowercase()) { itens.push(j); }
     }
@@ -194,6 +199,38 @@ fn destinos_menu_iniciar() -> HashMap<String, String> {
     }
     for d in pastas.into_iter().flatten() { andar(&d, &mut m, 0); }
     m
+}
+
+/// reserva para quando o Get-StartApps não responde: os .lnk e .url das pastas do Menu Iniciar
+fn atalhos_menu_iniciar() -> Vec<ItemMesa> {
+    let mut itens = Vec::new();
+    fn andar(dir: &Path, itens: &mut Vec<ItemMesa>, fundo: u8) {
+        let Ok(ler) = fs::read_dir(dir) else { return };
+        for e in ler.flatten() {
+            let p = e.path();
+            if p.is_dir() && fundo < 4 { andar(&p, itens, fundo + 1); continue; }
+            let ext = p.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default();
+            let Some(nome) = p.file_stem().map(|s| s.to_string_lossy().trim().to_string()) else { continue };
+            let n = nome.to_lowercase();
+            if nome.is_empty() || RUIDO.iter().any(|r| n.contains(r)) { continue; }
+            let (url, pistas) = match ext.as_str() {
+                "lnk" => (None, pistas_lnk(&p)),
+                "url" => { let u = ler_url(&p); let pistas = u.clone().unwrap_or_default().to_lowercase(); (u, pistas) }
+                _ => continue,
+            };
+            // destino dentro de C:\Windows (ou pasta Ferramentas do Windows) = ferramenta do sistema
+            let caminho_l = p.to_string_lossy().to_lowercase();
+            let sistema = pistas.contains(":\\windows\\") || caminho_l.contains("\\windows tools\\") || caminho_l.contains("\\administrative tools\\");
+            let pistas = format!("{caminho_l} {pistas}");
+            let sugestao = if sistema { "Programas".to_string() } else { classificar(&nome, &pistas, url.as_deref()).to_string() };
+            itens.push(ItemMesa { nome, caminho: p.to_string_lossy().into_owned(), tipo: if sistema { "sistema" } else { "app" }.into(),
+                url, sugestao, publica: false, mesa: false, icone_de: None });
+        }
+    }
+    for d in [std::env::var("APPDATA"), std::env::var("ProgramData")].into_iter().flatten() {
+        andar(&PathBuf::from(d).join("Microsoft\\Windows\\Start Menu\\Programs"), &mut itens, 0);
+    }
+    itens
 }
 
 /// jogos instalados pela Epic (manifestos do launcher), abertos pelo próprio launcher
