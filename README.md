@@ -15,12 +15,14 @@ agenda, notas e o que está tocando. A ideia é deixar a área de trabalho vazia
 - [Baixar e instalar](#baixar-e-instalar)
 - [Primeiros passos](#primeiros-passos)
 - [Início](#início)
+- [Paleta de comandos](#paleta-de-comandos)
 - [Atalhos](#atalhos)
 - [Abas de sites](#abas-de-sites)
 - [Notificações](#notificações)
 - [Modo jogo](#modo-jogo)
 - [Integrações](#integrações)
 - [Aparência](#aparência)
+- [Atualização automática](#atualização-automática)
 - [Teclado e mouse](#teclado-e-mouse)
 - [Privacidade](#privacidade)
 - [Onde ficam os dados](#onde-ficam-os-dados)
@@ -66,6 +68,8 @@ A primeira aba junta o que você olha várias vezes por dia.
   [Open-Meteo](https://open-meteo.com) e não pedem cadastro.
 - **Tocando agora:** o que estiver tocando no PC (Spotify, YouTube no navegador, players de música), com capa e os
   botões anterior, tocar/pausar e próxima. Usa os controles de mídia do próprio Windows.
+- **Este PC:** uso de CPU, GPU, memória e disco com um gráfico dos últimos minutos, temperatura da CPU e da GPU, e a
+  bateria em notebooks. Cada quadro só aparece se o PC tiver aquilo para mostrar. Detalhes em [Este PC](#este-pc).
 - **Ações rápidas:** webhooks marcados como botão (por exemplo, "Luz da sala" acionando uma automação do Home
   Assistant). Veja [Integrações](#integrações).
 - **Mais usados:** um carrossel igual ao dos Atalhos, com todos os programas medidos (gire com a roda, arrastando ou
@@ -78,6 +82,40 @@ A primeira aba junta o que você olha várias vezes por dia.
   apagados sozinhos.
 - **Notas:** blocos de texto que salvam enquanto você digita. A primeira linha é o título. Com uma integração
   ligada, cada nota ganha o botão de enviar.
+
+### Este PC
+
+As leituras usam o que o próprio Windows oferece, então funcionam em qualquer PC, de qualquer marca:
+
+| Leitura | De onde vem |
+| --- | --- |
+| CPU, memória, disco do sistema, bateria | APIs do Windows |
+| Uso da GPU | Contador de desempenho do Windows (o mesmo do Gerenciador de Tarefas), para NVIDIA, AMD e Intel |
+| Temperatura, memória e consumo da GPU NVIDIA | Biblioteca do próprio driver da NVIDIA (`nvml.dll`) |
+| Temperatura da CPU | Zona térmica ACPI, quando a placa-mãe informa um valor real |
+| Qualquer sensor, de qualquer marca | [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor), se estiver aberto |
+
+Muitas placas-mãe não passam a temperatura da CPU para o Windows sem um driver. Nesse caso o quadro mostra só o uso e
+uma nota explica como liberar a leitura: abrir o LibreHardwareMonitor (gratuito e de código aberto). O Hub lê os
+sensores dele e passa a mostrar a temperatura da CPU, e da GPU AMD ou Intel. Zonas ACPI com valor fixo, que algumas
+placas expõem sem medir nada, são descartadas.
+
+- Atualiza a cada 2 segundos só com o Início aberto e para durante o [modo jogo](#modo-jogo).
+- **Aviso de calor:** se a CPU passar de 90 °C ou a GPU de 85 °C, chega um aviso no balão (no máximo um a cada 10
+  minutos).
+- Os dois podem ser desligados em **Aparência → Recursos**.
+
+## Paleta de comandos
+
+Uma busca única para tudo o que está no Hub, aberta de qualquer lugar do Windows com **Alt + Espaço** (ou **Ctrl + K**
+com o painel aberto).
+
+- Acha atalhos, jogos, programas instalados (mesmo os que não estão no Hub), abas de sites, notas e ações como
+  "Nova nota", "Aparência" ou "Modo claro".
+- A busca tolera letras puladas: `vsc` acha Visual Studio Code, `chr` acha Google Chrome.
+- **↑ ↓** escolhem, **Enter** abre, **Esc** fecha. Sem resultado, **Enter** pesquisa o texto na web.
+- A tecla pode ser trocada para **Ctrl + Alt + Espaço**, **Ctrl + Shift + Espaço** ou **Win + Shift + Espaço**, ou desligada,
+  em **Aparência → Recursos**. Se outro programa já usa a combinação escolhida, o Hub avisa.
 
 ## Atalhos
 
@@ -166,6 +204,15 @@ Com um jogo na frente, o Hub sai do caminho sozinho:
   carregamento que piscam fora da tela cheia não fazem a bolinha aparecer.
 - Precisa do Hub no meio da partida? Ícone da bandeja → **Abrir**. Ele fica visível até o jogo sair da frente.
 
+**Preparar o PC para jogar** (opcional, em **Aparência → Modo jogo**; tudo vem desligado, menos sair do caminho):
+
+- **Desempenho máximo enquanto joga:** troca para o plano de energia "Alto desempenho". Em notebooks e PCs sem esse
+  plano, usa o modo de energia "Melhor desempenho" do Windows 11. Ao sair do jogo, volta exatamente ao que estava.
+- **Fechar ao jogar:** escolha programas entre os que estão abertos (OneDrive, Discord, navegador...). Eles fecham
+  como se você clicasse no X, então nada que estava salvo se perde, e o OneDrive pausa pelo comando dele mesmo.
+- **Reabrir depois:** os programas fechados voltam quando o jogo sai da frente.
+- Dá para desligar o modo jogo inteiro; aí o Hub não muda nada durante as partidas.
+
 ## Integrações
 
 ![Integrações](docs/prints/integracoes.png)
@@ -232,11 +279,24 @@ só confere se existem. Remover a integração apaga a credencial.
 | :---: | :---: | :---: |
 | ![Tema Pixel](docs/prints/tema-pixel.png) | ![Tema HUD](docs/prints/tema-hud.png) | ![Tema Art déco](docs/prints/tema-deco.png) |
 
+**Recursos:** cada função extra liga e desliga sozinha: paleta de comandos (e a tecla dela), monitor do PC, aviso de
+calor e aviso de versão nova.
+
+## Atualização automática
+
+O Hub procura versão nova no GitHub 45 segundos depois de abrir e depois a cada 6 horas. Quando há, aparece um aviso no
+balão; clicar nele mostra a versão em **Aparência → Recursos**, com o botão **Atualizar agora**. O download é
+verificado por assinatura antes de instalar (um arquivo alterado no caminho é recusado) e o Hub reabre sozinho na
+versão nova. Os dados continuam onde estão.
+
+Para não receber o aviso, desligue **Avisar quando houver versão nova**. **Procurar atualização** faz a busca na hora.
+
 ## Teclado e mouse
 
 | Ação | Como |
 | --- | --- |
 | Abrir o painel | Clique na bolinha |
+| Paleta de comandos | **Alt + Espaço** de qualquer lugar, **Ctrl + K** no painel |
 | Recolher o painel | **Esc**, o botão ✕ ou clicar fora (no Início e em Atalhos) |
 | Manter aberto | Botão de alfinete no topo |
 | Girar o carrossel | Roda do mouse, arrastar ou **← →** |
@@ -251,6 +311,8 @@ O Hub não tem conta, servidor próprio nem coleta de uso. O que sai do seu PC:
 
 - **Clima:** a latitude e longitude da cidade escolhida vão para o Open-Meteo.
 - **Capas da Steam:** baixadas do servidor de imagens da Steam.
+- **Atualização:** o Hub baixa o arquivo `latest.json` da página de releases do GitHub para comparar a versão
+  (desligável).
 - **Integrações:** só o que você manda (nota, aviso, ação) e só para o serviço que você conectou.
 - **Sites das abas:** funcionam como num navegador comum, com as regras de cada site.
 
@@ -290,6 +352,14 @@ precisa estar rodando (ele fica na bandeja). Durante um jogo, os avisos esperam 
 Ela fica sempre por cima das janelas, menos no [modo jogo](#modo-jogo), quando some de propósito e volta sozinha
 depois do jogo. Para trazer na hora, use o ícone da bandeja → **Abrir**.
 
+**A temperatura da CPU não aparece.**
+A placa-mãe não informa a temperatura ao Windows sem um driver. Abra o
+[LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) e ela aparece no Início em
+alguns segundos. Deixe-o abrindo com o Windows (Options → Run On Windows Startup) para ter sempre.
+
+**Alt + Espaço não abre a paleta.**
+Outro programa (como o PowerToys Run) pode estar usando a combinação. Troque a tecla em **Aparência → Recursos**.
+
 **Posso usar em outro PC?**
 Sim. Instale e configure de novo; os dados ficam em cada PC.
 
@@ -303,6 +373,17 @@ npm run dev      # abre em modo de desenvolvimento
 npm run build    # gera o instalador em src-tauri/target/release/bundle/nsis
 ```
 
+**Gerar uma versão com atualização automática:** a chave de assinatura fica fora do repositório. Com ela:
+
+```powershell
+$env:TAURI_SIGNING_PRIVATE_KEY = "caminho\para\a\chave.key"
+$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = ""
+npm run build
+node scripts/latest-json.mjs "Notas da versão"
+```
+
+Suba na release `vX.Y.Z` o instalador, o `.sig` dele e o `latest.json` gerado em `bundle/nsis`.
+
 **Prévia sem compilar:** abra `ui/index.html#painel` no navegador. A interface roda com dados de exemplo (foi assim
 que os prints deste README foram feitos).
 
@@ -313,9 +394,13 @@ que os prints deste README foram feitos).
 | `ui/` | Interface em HTML, CSS e JavaScript puros, sem etapa de build |
 | `ui/app.js` | Painel, atalhos, carrossel, abas de sites e aparência |
 | `ui/inicio.js` | Aba Início e integrações |
+| `ui/recursos.js` | Paleta de comandos, monitor do PC e ajustes de recursos, modo jogo e atualização |
 | `src-tauri/src/main.rs` | Janela, bandeja, abas de sites e comandos chamados pela interface |
 | `src-tauri/src/sistema.rs` | Programas instalados, Steam, Epic, ícones e área de trabalho |
 | `src-tauri/src/extras.rs` | Controles de mídia, medição de uso e integrações |
+| `src-tauri/src/pc.rs` | Leituras do monitor do PC (Windows, NVML e LibreHardwareMonitor) |
+| `src-tauri/src/jogo.rs` | Detecção do modo jogo e preparo do PC (energia, fechar e reabrir programas) |
+| `src-tauri/src/notificacoes.rs` | Notificações dos sites das abas |
 
 Feito com [Tauri 2](https://tauri.app) e Rust. A interface (`ui`) é a única página com permissão para chamar
 comandos do app; as abas de sites não recebem nenhuma.

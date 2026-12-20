@@ -6,6 +6,7 @@
 mod extras;
 mod jogo;
 mod notificacoes;
+mod pc;
 mod sistema;
 
 use std::fs;
@@ -195,6 +196,60 @@ async fn web_preparar(app: AppHandle, nome: String, url: String) -> Result<(), S
 
 // ---------- notificações e balão ----------
 /// mostra um aviso no balão; false se há jogo/apresentação em tela cheia (a interface tenta de novo depois)
+/// monitor do PC: uma leitura de recursos e temperaturas
+#[tauri::command]
+async fn pc_leitura() -> pc::Leitura {
+    tauri::async_runtime::spawn_blocking(pc::ler).await.unwrap_or_default()
+}
+
+/// modo jogo: ligado ou não, e o pré-jogo (desempenho, apps a fechar e reabrir)
+#[tauri::command]
+fn modo_jogo_config(config: jogo::Config) {
+    jogo::configurar(config);
+}
+
+/// programas abertos agora, para escolher o que fechar ao jogar
+#[tauri::command]
+async fn apps_abertos() -> Vec<(String, String)> {
+    tauri::async_runtime::spawn_blocking(jogo::apps_abertos).await.unwrap_or_default()
+}
+
+/// tecla global da paleta de comandos ("" desliga)
+#[tauri::command]
+fn paleta_tecla(app: AppHandle, tecla: String) -> Result<(), String> {
+    use tauri_plugin_global_shortcut::GlobalShortcutExt;
+    let gs = app.global_shortcut();
+    let _ = gs.unregister_all();
+    if tecla.trim().is_empty() { return Ok(()); }
+    gs.register(tecla.as_str()).map_err(|e| {
+        let m = e.to_string();
+        if m.to_lowercase().contains("already") || m.contains("registered") { "essa combinação já é usada por outro programa".into() } else { m }
+    })
+}
+
+/// atualização: procura uma versão nova na release do GitHub
+#[tauri::command]
+async fn atualizacao_verificar(app: AppHandle) -> Result<Option<serde_json::Value>, String> {
+    use tauri_plugin_updater::UpdaterExt;
+    let u = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| {
+        let m = e.to_string();
+        if m.contains("release JSON") { "ainda não há versão publicada com atualização automática".to_string() }
+        else if m.to_lowercase().contains("network") || m.to_lowercase().contains("dns") || m.to_lowercase().contains("connect") { "sem conexão com o GitHub agora".to_string() }
+        else { m }
+    })?;
+    Ok(u.map(|u| serde_json::json!({ "versao": u.version, "atual": u.current_version, "notas": u.body })))
+}
+
+/// baixa, confere a assinatura e instala; o instalador fecha e reabre o app
+#[tauri::command]
+async fn atualizacao_instalar(app: AppHandle) -> Result<(), String> {
+    use tauri_plugin_updater::UpdaterExt;
+    let u = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?
+        .ok_or("o Hub já está na versão mais nova")?;
+    u.download_and_install(|_, _| {}, || {}).await.map_err(|e| e.to_string())?;
+    app.restart();
+}
+
 /// executáveis da categoria Jogos: com um deles na frente, o Hub entra no modo jogo mesmo em janela
 #[tauri::command]
 fn jogos_conhecidos(lista: Vec<String>) {
@@ -361,11 +416,25 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _atalho, ev| {
+                    if ev.state() == tauri_plugin_global_shortcut::ShortcutState::Pressed {
+                        // a tecla da paleta: traz o Hub para a frente com a busca aberta
+                        jogo::liberar(app);
+                        if let Some(w) = app.get_window("main") { let _ = w.show(); let _ = w.set_focus(); }
+                        let _ = app.emit_to("ui", "paleta", ());
+                    }
+                })
+                .build(),
+        )
         .invoke_handler(tauri::generate_handler![
             dados_ler, dados_gravar, abrir, area_de_trabalho, instalados, descrever, copiar_capa, steam_jogos, steam_capa, icone, guardar, guardar_admin, devolver,
             pasta_guardados, web_mostrar, web_esconder, web_recarregar, web_fechar, midia_info, midia_acao,
             mais_usados, integracao_segredo, integracao_enviar, tema_sites, protocolos,
-            web_preparar, balao_mostrar, balao_tamanho, notificacao_clicada, navegadores, jogos_conhecidos, modo_jogo
+            web_preparar, balao_mostrar, balao_tamanho, notificacao_clicada, navegadores, jogos_conhecidos, modo_jogo,
+            pc_leitura, modo_jogo_config, apps_abertos, paleta_tecla, atualizacao_verificar, atualizacao_instalar
         ])
         .setup(|app| {
             let abrir_m = MenuItem::with_id(app, "abrir", "Abrir o Hub Home", true, None::<&str>)?;

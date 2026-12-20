@@ -157,6 +157,8 @@ async function recolher() {
   estado.modo = 'fechando';
   fecharMenu();
   window.Inicio?.sair();
+  window.Monitor?.sair();
+  window.Paleta?.fechar(false);
   if (NO_APP) invoke('web_esconder');
   $('#painel').hidden = true;
   $('#bolha').hidden = false;
@@ -224,11 +226,12 @@ async function mostrarAba(aba, inicial = false) {
   const site = siteDe(aba);
   $('#b-recarregar').hidden = !site;
   if (estado.modo === 'painel' && mudou && !inicial) await dimensionar();
-  if (aba !== 'inicio') window.Inicio?.sair();
+  if (aba !== 'inicio') { window.Inicio?.sair(); window.Monitor?.sair(); }
   if (aba === 'inicio') {
     if (NO_APP) invoke('web_esconder');
     mostrarVista('casa');
     window.Inicio?.mostrar();
+    window.Monitor?.mostrar();
     return;
   }
   if (aba === 'atalhos' || !site) {
@@ -647,6 +650,7 @@ function ligarNotificacoes() {
   TAURI.event.listen('hub-abrir-site', async ({ payload }) => {
     if (payload.id) invoke('notificacao_clicada', { id: payload.id }).catch(() => {});
     if (estado.modo === 'bolha') await abrirPainel();
+    if (payload.site === 'atualizacao') return window.Ajustes?.abrirNaAparencia();
     mostrarAba(payload.site === 'hub' ? 'inicio' : payload.site);
   });
   TAURI.event.listen('hub-silenciar', () => {
@@ -1156,6 +1160,7 @@ function aplicarAparencia() {
 }
 
 function renderAparencia() {
+  window.Ajustes?.render();
   const a = dados.aparencia, t = temaEfetivo(), cor = coresRosto(t);
   $('#ap-modo').replaceChildren(...Object.entries(MODOS).map(([k, [nome, ic]]) => {
     const b = el('button', { type: 'button', role: 'radio', 'aria-checked': String((a.modo || 'tema') === k), title: k === 'sistema' ? 'Segue o modo claro/escuro do Windows' : k === 'tema' ? 'Cada tema com as cores dele' : nome }, icone(ic), nome);
@@ -1280,6 +1285,7 @@ function ligarAparencia() {
   $('#b-aparencia').onclick = async () => {
     if (!['atalhos', 'inicio'].includes(estado.aba)) await mostrarAba('atalhos');
     window.Inicio?.sair();
+    window.Monitor?.sair();
     mostrarVista('aparencia');
     renderAparencia();
     renderSites();
@@ -1330,6 +1336,9 @@ async function iniciar() {
   ligarModoJogo();
   sincronizarNavegadores();
   window.Inicio?.iniciar();
+  window.Paleta?.iniciar();
+  window.Monitor?.iniciar();
+  window.Ajustes?.iniciar();
   $('#b-fechar').onclick = recolher;
   $('#b-fixar').onclick = () => { estado.fixo = !estado.fixo; $('#b-fixar').setAttribute('aria-pressed', estado.fixo); aviso(estado.fixo ? 'Fica aberto até você recolher' : 'Recolhe ao clicar fora'); };
   $('#b-recarregar').onclick = () => NO_APP && invoke('web_recarregar', { nome: estado.aba });

@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Hub Home",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "identifier": "dev.hubcasa.app",
   "build": {
     "frontendDist": "../ui"
@@ -13,13 +13,17 @@
       "csp": null,
       "assetProtocol": {
         "enable": true,
-        "scope": ["$APPDATA/**"]
+        "scope": [
+          "$APPDATA/**"
+        ]
       }
     }
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
+    "targets": [
+      "nsis"
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -27,9 +31,25 @@
       "icons/icon.ico"
     ],
     "windows": {
-      "webviewInstallMode": { "type": "downloadBootstrapper" },
-      "nsis": { "installerIcon": "icons/icon.ico" }
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installerIcon": "icons/icon.ico"
+      }
     },
-    "publisher": "Hub Home"
+    "publisher": "Hub Home",
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEUzMDZGNEEzMTE5RTU3OUUKUldTZVY1NFJvL1FHNHcwaituQ3BOWVFKcTBhaTBmTUtLZ3A4OWlTbzJ3cHFlSEtYQUNLaGhYOVEK",
+      "endpoints": [
+        "https://github.com/aweslleycs/hub-home/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

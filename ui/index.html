@@ -9,6 +9,8 @@
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-voltar" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-grade" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></symbol>
+  <symbol id="i-chip" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx=".8"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></symbol>
   <symbol id="i-fechar" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
   <symbol id="i-fixar" viewBox="0 0 24 24"><path d="M9 4h6l-1 6 3 3H7l3-3-1-6zM12 13v7"/></symbol>
   <symbol id="i-recarregar" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></symbol>
@@ -59,6 +61,13 @@
 </div>
 
 <section id="painel" class="painel" hidden aria-label="Hub Home">
+  <div id="paleta" class="paleta" hidden role="dialog" aria-modal="true" aria-label="Paleta de comandos">
+    <div class="paleta-caixa">
+      <label class="busca paleta-busca"><svg class="ic"><use href="#i-buscar"/></svg><input id="paleta-q" autocomplete="off" spellcheck="false" placeholder="Programa, jogo, aba, nota ou comando…" aria-label="Buscar" aria-controls="paleta-res"></label>
+      <ul id="paleta-res" class="paleta-res" role="listbox" aria-label="Resultados"></ul>
+      <div class="paleta-rodape nota"><span><kbd>↑</kbd><kbd>↓</kbd> escolher</span><span><kbd>Enter</kbd> abrir</span><span><kbd>Esc</kbd> fechar</span><span style="margin-left:auto"><kbd>Ctrl</kbd><kbd>K</kbd> no painel</span></div>
+    </div>
+  </div>
   <header class="topo" data-tauri-drag-region>
     <div class="marca" data-tauri-drag-region><svg class="mini-rosto" id="mini-rosto" viewBox="0 0 64 64" aria-hidden="true"></svg><strong data-tauri-drag-region>Home</strong></div>
     <nav class="abas" role="tablist" aria-label="Seções">
@@ -97,6 +106,18 @@
             <button class="btn-icone grande" data-midia="tocar" id="c-m-tocar" aria-label="Tocar ou pausar"><svg class="ic"><use href="#i-pausar"/></svg></button>
             <button class="btn-icone" data-midia="proxima" aria-label="Próxima"><svg class="ic"><use href="#i-proxima"/></svg></button>
           </div>
+        </section>
+
+        <section id="pc-bloco" class="bloco" hidden>
+          <header><h3><svg class="ic"><use href="#i-chip"/></svg>Este PC</h3><span class="nota">ao vivo</span></header>
+          <div class="pc-grade">
+            <div id="pc-cpu" class="pc-tile"><span class="pc-rot">CPU</span><span class="pc-temp" hidden></span><strong>—</strong><span class="pc-sub"></span><svg id="pc-linha-cpu" class="h-spark" viewBox="0 0 100 26" preserveAspectRatio="none" aria-hidden="true"></svg></div>
+            <div id="pc-gpu" class="pc-tile"><span class="pc-rot">GPU</span><span class="pc-temp" hidden></span><strong>—</strong><span class="pc-sub"></span><svg id="pc-linha-gpu" class="h-spark" viewBox="0 0 100 26" preserveAspectRatio="none" aria-hidden="true"></svg></div>
+            <div id="pc-mem" class="pc-tile"><span class="pc-rot">Memória</span><strong>—</strong><span class="pc-sub"></span></div>
+            <div id="pc-disco" class="pc-tile"><span class="pc-rot">Disco</span><strong>—</strong><span class="pc-sub"></span></div>
+            <div id="pc-bat" class="pc-tile" hidden><span class="pc-rot">Bateria</span><strong>—</strong><span class="pc-sub"></span></div>
+          </div>
+          <p id="pc-nota" class="msg-info pc-nota" hidden>Este PC não informa a temperatura da CPU ao Windows sem um driver. Com o <a href="#" id="pc-lhm">LibreHardwareMonitor</a> aberto, ela aparece aqui. <button type="button" id="pc-nota-fechar" class="btn-link">Entendi</button></p>
         </section>
 
         <section id="c-acoes-bloco" class="bloco" hidden>
@@ -241,6 +262,27 @@
           <p class="msg-info nota">O sino de cada site, na lista abaixo, escolhe quem pode avisar. Sites com o sino ligado ficam abertos em segundo plano para receber as mensagens. Com jogo em tela cheia, os avisos esperam.</p>
         </div>
 
+        <div class="ap-sec" id="ap-sec-recursos">Recursos <span class="nota">ligue só o que quiser usar</span></div>
+        <div class="ap-ajustes">
+          <div class="ap-linha"><span>Paleta de comandos</span>
+            <select id="ap-paleta" class="ap-select" aria-label="Tecla da paleta de comandos">
+              <option value="">desligada</option><option value="Alt+Space">Alt + Espaço</option><option value="Ctrl+Alt+Space">Ctrl + Alt + Espaço</option><option value="Ctrl+Shift+Space">Ctrl + Shift + Espaço</option><option value="Super+Shift+Space">Win + Shift + Espaço</option>
+            </select></div>
+          <p class="msg-info nota">De qualquer lugar do Windows: busca em atalhos, programas, abas, notas e ações. No painel aberto, Ctrl + K.</p>
+          <label class="marcar marcar-2"><input type="checkbox" id="ap-monitor"><span>Monitor do PC no Início<span class="nota">CPU, GPU, memória, disco, temperaturas e bateria (notebook)</span></span></label>
+          <label class="marcar marcar-2"><input type="checkbox" id="ap-calor"><span>Avisar se esquentar demais<span class="nota">CPU a 90 °C ou GPU a 85 °C, no máximo um aviso a cada 10 minutos</span></span></label>
+          <label class="marcar marcar-2"><input type="checkbox" id="ap-atualizar"><span>Avisar quando houver versão nova<span class="nota" id="ap-versao"></span></span></label>
+          <div class="int-botoes"><button type="button" id="ap-procurar" class="btn">Procurar atualização</button><button type="button" id="ap-instalar" class="btn btn-primario" hidden></button></div>
+        </div>
+
+        <div class="ap-sec">Modo jogo <span class="nota">com jogo ou app em tela cheia na frente</span></div>
+        <div class="ap-ajustes">
+          <label class="marcar marcar-2"><input type="checkbox" id="ap-jogo"><span>Sair do caminho durante o jogo<span class="nota">esconde a bolinha, segura os avisos e economiza CPU e memória</span></span></label>
+          <label class="marcar marcar-2"><input type="checkbox" id="ap-desempenho"><span>Desempenho máximo enquanto joga<span class="nota">plano "Alto desempenho" (ou o modo de energia "Melhor desempenho", no notebook); volta ao de antes depois</span></span></label>
+          <div class="ap-linha ap-fechar"><span>Fechar ao jogar</span><div id="ap-fechar" class="h-chips"></div><button type="button" id="ap-fechar-add" class="btn"><svg class="ic"><use href="#i-mais"/></svg>Escolher</button></div>
+          <label class="marcar marcar-2"><input type="checkbox" id="ap-reabrir"><span>Reabrir esses programas quando o jogo terminar<span class="nota">eles fecham como no X, sem perder o que estava salvo</span></span></label>
+        </div>
+
         <div class="ap-sec">Abas de sites <span class="nota">abrem dentro do Hub e o login fica salvo; com o app instalado, dá para o ícone abrir o app do PC</span></div>
         <div class="ap-ajustes">
           <div id="ap-sites" class="ap-sites"></div>
@@ -275,6 +317,7 @@
   <div id="aviso" class="aviso" hidden role="status"></div>
 </section>
 
+<script src="recursos.js"></script>
 <script src="inicio.js"></script>
 <script src="app.js"></script>
 </body>

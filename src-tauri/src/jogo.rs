@@ -15,6 +15,8 @@ static ESCONDEU: AtomicBool = AtomicBool::new(false);
 static CONHECIDOS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// páginas que estavam visíveis antes de congelar
 static VISIVEIS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// a pessoa pode desligar o modo jogo inteiro em Aparência
+static ATIVO: AtomicBool = AtomicBool::new(true);
 
 pub fn jogando() -> bool { JOGANDO.load(Relaxed) && !LIBERADO.load(Relaxed) }
 
@@ -30,7 +32,7 @@ pub fn vigiar(app: AppHandle) {
         let mut fora = 0u8;
         loop {
             std::thread::sleep(Duration::from_secs(2));
-            let agora = detectar();
+            let agora = ATIVO.load(Relaxed) && detectar();
             let antes = JOGANDO.load(Relaxed);
             if agora { fora = 0; } else if antes { fora += 1; if fora < 3 { continue; } }
             if agora == antes { continue; }
@@ -38,6 +40,8 @@ pub fn vigiar(app: AppHandle) {
             let liberado = LIBERADO.swap(false, Relaxed);
             let a = app.clone();
             let _ = app.run_on_main_thread(move || if agora { entrar(&a) } else if !liberado { sair(&a) } else { economizar(false) });
+            // pré-jogo fora da thread da interface: energia e apps a fechar/reabrir
+            std::thread::spawn(move || if agora { pre::preparar() } else { pre::restaurar() });
             let _ = app.emit("modo-jogo", agora);
         }
     });
@@ -198,4 +202,205 @@ fn eh_jogo(exe: &str) -> bool {
     ["\\steamapps\\common\\", "\\epic games\\", "\\riot games\\", "\\xboxgames\\", "\\gog galaxy\\games\\", "\\ubisoft game launcher\\games\\", "\\ea games\\"]
         .iter()
         .any(|p| exe.contains(p))
+}
+
+// ---------- configuração vinda da interface ----------
+#[derive(serde::Deserialize, Default, Clone)]
+pub struct Config {
+    pub ativo: bool,
+    pub desempenho: bool,
+    pub fechar: Vec<String>,
+    pub reabrir: bool,
+}
+
+pub fn configurar(c: Config) {
+    ATIVO.store(c.ativo, Relaxed);
+    if let Ok(mut p) = pre::CONFIG.lock() { *p = c; }
+}
+
+/// programas com janela aberta agora (para a pessoa escolher o que fechar ao jogar)
+#[cfg(windows)]
+pub fn apps_abertos() -> Vec<(String, String)> {
+    use windows::Win32::Foundation::{HWND, LPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::*;
+    let mut pids: Vec<u32> = Vec::new();
+    unsafe extern "system" fn cada(h: HWND, l: LPARAM) -> windows::core::BOOL {
+        let v = &mut *(l.0 as *mut Vec<u32>);
+        if IsWindowVisible(h).as_bool() && GetWindowTextLengthW(h) > 0 && GetWindow(h, GW_OWNER).map(|o| o.0.is_null()).unwrap_or(true) {
+            let mut pid = 0;
+            GetWindowThreadProcessId(h, Some(&mut pid));
+            if pid != 0 && !v.contains(&pid) { v.push(pid); }
+        }
+        true.into()
+    }
+    unsafe { let _ = EnumWindows(Some(cada), LPARAM(&mut pids as *mut _ as isize)); }
+    let mut lista: Vec<(String, String)> = Vec::new();
+    for pid in pids {
+        if pid == std::process::id() { continue; }
+        let Some(exe) = exe_do_pid(pid) else { continue };
+        if exe.contains("\\windows\\") { continue; }
+        let arq = exe.rsplit('\\').next().unwrap_or(&exe).to_string();
+        if lista.iter().any(|(a, _)| *a == arq) || arq.starts_with("hub-home") || arq.starts_with("hub-casa") { continue; }
+        lista.push((arq, exe));
+    }
+    // OneDrive fica só na bandeja, sem janela: entra na lista se estiver rodando
+    if let Some(od) = pre::processos().into_iter().find(|(a, _)| a == "onedrive.exe") {
+        if !lista.iter().any(|(a, _)| a == "onedrive.exe") { lista.push(od); }
+    }
+    lista.sort();
+    lista
+}
+#[cfg(not(windows))]
+pub fn apps_abertos() -> Vec<(String, String)> { Vec::new() }
+
+mod pre {
+    use super::*;
+
+    pub static CONFIG: Mutex<Config> = Mutex::new(Config { ativo: true, desempenho: false, fechar: Vec::new(), reabrir: true });
+    /// plano de energia antes do jogo (para voltar) e se foi trocado o "modo de energia" (notebook)
+    static PLANO: Mutex<Option<windows_guid::G>> = Mutex::new(None);
+    static OVERLAY: Mutex<Option<windows_guid::G>> = Mutex::new(None);
+    /// caminhos dos programas fechados para o jogo (para reabrir depois)
+    static FECHADOS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+    pub fn preparar() {
+        let c = CONFIG.lock().map(|c| c.clone()).unwrap_or_default();
+        if c.desempenho { energia(true); }
+        if !c.fechar.is_empty() { fechar(&c.fechar); }
+    }
+
+    pub fn restaurar() {
+        energia(false);
+        let reabrir = CONFIG.lock().map(|c| c.reabrir).unwrap_or(true);
+        let lista = FECHADOS.lock().map(|mut f| std::mem::take(&mut *f)).unwrap_or_default();
+        if reabrir {
+            for exe in lista {
+                let mut cmd = std::process::Command::new(&exe);
+                if exe.to_lowercase().ends_with("onedrive.exe") { cmd.arg("/background"); }
+                let _ = cmd.spawn();
+            }
+        }
+    }
+
+    // GUID sem depender de mais features do crate windows
+    mod windows_guid {
+        #[derive(Clone, Copy, PartialEq)]
+        pub struct G(pub windows::core::GUID);
+        unsafe impl Send for G {}
+    }
+    use windows_guid::G;
+
+    /// "Alto desempenho" se o PC tem esse plano; senão (notebook moderno), o modo de energia "Melhor desempenho"
+    #[cfg(windows)]
+    fn energia(ligar: bool) {
+        use windows::core::GUID;
+        use windows::Win32::System::Power::{PowerGetActiveScheme, PowerSetActiveScheme};
+        const ALTO: GUID = GUID::from_u128(0x8c5e7fda_e8bf_4a96_9a85_a6e23a8c635c);
+        const OV_MAX: GUID = GUID::from_u128(0xded574b5_45a0_4f42_8737_46345c09c238);
+        unsafe {
+            if ligar {
+                let mut p: *mut GUID = std::ptr::null_mut();
+                if PowerGetActiveScheme(None, &mut p).is_err() || p.is_null() { return; }
+                let atual = *p;
+                let _ = windows::Win32::Foundation::LocalFree(Some(windows::Win32::Foundation::HLOCAL(p as _)));
+                if atual == ALTO { return; } // já está no máximo
+                if PowerSetActiveScheme(None, Some(&ALTO)).is_ok() {
+                    if let Ok(mut s) = PLANO.lock() { *s = Some(G(atual)); }
+                } else if let Some(antes) = overlay(Some(OV_MAX)) {
+                    if let Ok(mut s) = OVERLAY.lock() { *s = Some(G(antes)); }
+                }
+            } else {
+                if let Some(G(antes)) = PLANO.lock().ok().and_then(|mut s| s.take()) { let _ = PowerSetActiveScheme(None, Some(&antes)); }
+                if let Some(G(antes)) = OVERLAY.lock().ok().and_then(|mut s| s.take()) { overlay(Some(antes)); }
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    fn energia(_: bool) {}
+
+    /// modo de energia do Windows 10/11 (o controle deslizante da bateria). API do powrprof sem cabeçalho público:
+    /// lê o atual e, se pedido, troca; devolve o anterior
+    #[cfg(windows)]
+    unsafe fn overlay(novo: Option<windows::core::GUID>) -> Option<windows::core::GUID> {
+        use windows::core::{s, w, GUID};
+        use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+        type Get = unsafe extern "system" fn(*mut GUID) -> u32;
+        type Set = unsafe extern "system" fn(*const GUID) -> u32;
+        let h = LoadLibraryW(w!("powrprof.dll")).ok()?;
+        let get: Get = std::mem::transmute(GetProcAddress(h, s!("PowerGetEffectiveOverlayScheme"))?);
+        let set: Set = std::mem::transmute(GetProcAddress(h, s!("PowerSetActiveOverlayScheme"))?);
+        let mut atual = GUID::zeroed();
+        if get(&mut atual) != 0 { return None; }
+        if let Some(n) = novo { if set(&n) != 0 { return None; } }
+        Some(atual)
+    }
+
+    /// todos os processos (nome do arquivo em minúsculas, caminho)
+    #[cfg(windows)]
+    pub fn processos() -> Vec<(String, String)> {
+        use windows::Win32::System::Diagnostics::ToolHelp::*;
+        let mut r = Vec::new();
+        unsafe {
+            let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return r };
+            let mut e = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+            let mut ok = Process32FirstW(snap, &mut e).is_ok();
+            while ok {
+                let n = e.szExeFile.iter().position(|c| *c == 0).unwrap_or(e.szExeFile.len());
+                let nome = String::from_utf16_lossy(&e.szExeFile[..n]).to_lowercase();
+                if let Some(exe) = exe_do_pid(e.th32ProcessID) { r.push((nome, exe)); }
+                ok = Process32NextW(snap, &mut e).is_ok();
+            }
+            let _ = windows::Win32::Foundation::CloseHandle(snap);
+        }
+        r
+    }
+
+    /// fecha com educação (como clicar no X): o programa salva o que precisa. OneDrive pelo próprio /shutdown
+    #[cfg(windows)]
+    fn fechar(nomes: &[String]) {
+        use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+        use windows::Win32::UI::WindowsAndMessaging::*;
+        let alvo: Vec<String> = nomes.iter().map(|n| n.to_lowercase()).collect();
+        let procs: Vec<(String, String)> = processos().into_iter().filter(|(n, _)| alvo.contains(n)).collect();
+        let mut fechados = FECHADOS.lock().map(|f| f.clone()).unwrap_or_default();
+        for (nome, exe) in &procs {
+            if fechados.iter().any(|f| f.eq_ignore_ascii_case(exe)) { continue; }
+            if nome == "onedrive.exe" {
+                let _ = std::process::Command::new(exe).arg("/shutdown").spawn();
+            }
+            fechados.push(exe.clone());
+        }
+        // WM_CLOSE nas janelas de cada programa escolhido
+        let pids: Vec<u32> = {
+            use windows::Win32::System::Diagnostics::ToolHelp::*;
+            let mut v = Vec::new();
+            unsafe {
+                if let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) {
+                    let mut e = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+                    let mut ok = Process32FirstW(snap, &mut e).is_ok();
+                    while ok {
+                        let n = e.szExeFile.iter().position(|c| *c == 0).unwrap_or(e.szExeFile.len());
+                        let nome = String::from_utf16_lossy(&e.szExeFile[..n]).to_lowercase();
+                        if alvo.contains(&nome) && nome != "onedrive.exe" { v.push(e.th32ProcessID); }
+                        ok = Process32NextW(snap, &mut e).is_ok();
+                    }
+                    let _ = windows::Win32::Foundation::CloseHandle(snap);
+                }
+            }
+            v
+        };
+        unsafe extern "system" fn cada(h: HWND, l: LPARAM) -> windows::core::BOOL {
+            let pids = &*(l.0 as *const Vec<u32>);
+            let mut pid = 0;
+            GetWindowThreadProcessId(h, Some(&mut pid));
+            if pids.contains(&pid) && IsWindowVisible(h).as_bool() { let _ = PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0)); }
+            true.into()
+        }
+        if !pids.is_empty() { unsafe { let _ = EnumWindows(Some(cada), LPARAM(&pids as *const _ as isize)); } }
+        if let Ok(mut f) = FECHADOS.lock() { *f = fechados; }
+    }
+    #[cfg(not(windows))]
+    fn fechar(_: &[String]) {}
+    #[cfg(not(windows))]
+    pub fn processos() -> Vec<(String, String)> { Vec::new() }
 }
