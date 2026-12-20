@@ -4,6 +4,7 @@
 // - Modo jogo: detecção automática ou só pela tecla; desempenho máximo "sempre", "perguntar" ou "nunca";
 //   programas para fechar e reabrir. Avisos do jogo (sugestão de desempenho, ping alto) aparecem por cima, sem foco.
 // - Ping no jogo e ExitLag, organizador de downloads, temperatura da CPU (driver PawnIO), chave do assistente.
+// - Gravação de tela (som e quadros por segundo), Copiados (guardar e colar direto) e Foco (minutos).
 // - Recursos (rosto vivo, monitor, calor) e atualização automática.
 // As preferências ficam em dados.recursos (R(), em recursos.js) e cada mudança vai para o Rust na hora.
 
@@ -20,6 +21,8 @@ window.Config = (() => {
     ['chat', 'Abrir o chat', ''],
     ['jogo', 'Modo jogo na hora', 'liga e desliga sem esperar a detecção'],
     ['desempenho', 'Desempenho máximo', 'liga e desliga o plano de energia, até no meio do jogo'],
+    ['gravar', 'Gravar a tela', 'grava a janela da frente (o jogo); de novo, para'],
+    ['copiados', 'Copiados', 'histórico do que você copiou; Enter cola o primeiro'],
   ];
 
   /** "Ctrl+Alt+KeyJ" → "Ctrl + Alt + J" */
@@ -268,6 +271,13 @@ window.Config = (() => {
     }).catch(() => {});
     $('#cf-dl-auto').checked = r.downloads.automatico;
     renderRegras();
+    $('#cf-grav-som').checked = r.gravacao.som;
+    $('#cf-grav-fps').value = String(r.gravacao.fps);
+    $('#cf-cp-ativo').checked = r.copiados.ativo;
+    $('#cf-cp-colar').checked = r.copiados.colar;
+    $('#cf-cp-colar').disabled = !r.copiados.ativo;
+    $('#cf-foco-min').value = r.foco.minutos;
+    $('#cf-foco-pausa').value = r.foco.pausa;
     renderTemperatura();
     renderIA();
     $('#ap-rosto-vivo').checked = r.rostoVivo;
@@ -304,6 +314,12 @@ window.Config = (() => {
       renderIA();
     });
     $('#cf-ia-remover').onclick = async () => { await invoke('ia_chave', { chave: '' }).catch(() => {}); aviso('Chave removida'); renderIA(); };
+    $('#cf-grav-som').onchange = (e) => { r.gravacao.som = e.target.checked; gravar(); Gravacao.aplicar(); };
+    $('#cf-grav-fps').onchange = (e) => { r.gravacao.fps = +e.target.value; gravar(); Gravacao.aplicar(); };
+    $('#cf-cp-ativo').onchange = (e) => { r.copiados.ativo = e.target.checked; gravar(); Copiados.aplicar(); render(); };
+    $('#cf-cp-colar').onchange = (e) => { r.copiados.colar = e.target.checked; gravar(); };
+    $('#cf-foco-min').onchange = (e) => { r.foco.minutos = Math.min(240, Math.max(5, Math.round(+e.target.value) || 25)); e.target.value = r.foco.minutos; gravar(); Foco.desenhar(); };
+    $('#cf-foco-pausa').onchange = (e) => { r.foco.pausa = Math.min(60, Math.max(1, Math.round(+e.target.value) || 5)); e.target.value = r.foco.pausa; gravar(); };
     $('#ap-rosto-vivo').onchange = (e) => { r.rostoVivo = e.target.checked; gravar(); window.RostoVivo?.aplicar(); };
     $('#ap-monitor').onchange = (e) => { r.monitor = e.target.checked; gravar(); };
     $('#ap-calor').onchange = (e) => { r.calor = e.target.checked; gravar(); };
@@ -311,7 +327,7 @@ window.Config = (() => {
     $('#ap-procurar').onclick = () => procurar(true);
     $('#ap-instalar').onclick = instalar;
     $('#b-cf-voltar').onclick = voltarPagina;
-    for (const id of ['#cf-ping-limite', '#cf-ping-alvo', '#cf-ia-chave']) $(id).addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
+    for (const id of ['#cf-ping-limite', '#cf-ping-alvo', '#cf-ia-chave', '#cf-foco-min', '#cf-foco-pausa']) $(id).addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
     if (!ATUALIZACOES) { $('#ap-atualizar').closest('label').hidden = true; $('#ap-procurar').hidden = true; }
     if (NO_APP) {
       const v = await TAURI.app.getVersion().catch(() => '');

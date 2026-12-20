@@ -638,3 +638,46 @@ button { cursor: pointer; }
   .rosto .olhar { transform: none; }
   .rosto .olhar, .rosto .olhos { transition: none; }
 }
+
+/* ---------- 0.4.0: Ferramentas do Início, gravação de tela, foco e Copiados ---------- */
+.ferr-botoes { display: flex; flex-wrap: wrap; gap: 6px; }
+.ferramentas > header .nota { margin-left: auto; }
+/* gravando: ponto vermelho na bolinha e botão com o tempo no topo do painel (sem animação contínua) */
+.btn-gravando { height: 30px; padding: 0 11px; gap: 7px; border-color: color-mix(in srgb, #e5484d 60%, var(--borda)); color: var(--texto); font-weight: 600; }
+.btn-gravando:hover { background: color-mix(in srgb, #e5484d 14%, var(--superficie)); }
+.ponto-rec { width: 9px; height: 9px; border-radius: 50%; background: #e5484d; }
+html.gravando .bolha::after { content: ''; position: absolute; top: 7px; right: 7px; width: 13px; height: 13px; border-radius: 50%; background: #e5484d; box-shadow: 0 0 0 2px var(--fundo); pointer-events: none; }
+/* foco: anel que se completa até o fim (redesenhado a cada 15 s); pausa em tom neutro */
+html:is(.focando, .pausando) .bolha::before {
+  content: ''; position: absolute; inset: 1px; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(var(--anel) calc(var(--foco-prog, 0) * 1turn), color-mix(in srgb, var(--anel) 16%, transparent) 0);
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 3px));
+  mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 3px));
+}
+html.focando { --anel: var(--acento); }
+html.pausando { --anel: var(--texto-3); }
+/* Copiados */
+.cp-busca { margin: 10px 14px 0; flex: none; }
+.cp-estado { margin: 6px 16px 0; font-size: 13px; }
+.cp-estado:empty { display: none; }
+.cp-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.cp-item { display: grid; gap: 6px; padding: 10px 10px 6px 12px; border: 1px solid var(--borda); border-radius: var(--raio-cartao); background: var(--superficie); cursor: pointer; }
+.cp-item:hover { border-color: color-mix(in srgb, var(--acento) 55%, var(--borda)); }
+.cp-item.fixo { border-color: color-mix(in srgb, var(--acento) 40%, var(--borda)); }
+.cp-item.fixo .btn-icone[aria-pressed="true"] { color: var(--acento); }
+.cp-texto { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.45; }
+.cp-conteudo img { display: block; max-width: 100%; max-height: 160px; border-radius: 6px; border: 1px solid var(--borda); background: var(--fundo); }
+.cp-rodape { display: flex; align-items: center; gap: 2px; }
+.cp-rodape .nota { margin-right: auto; font-size: 13px; }
+.cp-rodape .btn-icone { width: 30px; height: 30px; }
+/* Gravar tela: lista de telas e janelas */
+.gr-ajuda { margin: 8px 16px 0; font-size: 13px; }
+.gr-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.gr-item { width: 100%; display: grid; grid-template-columns: 34px 1fr; gap: 10px; align-items: center; padding: 8px 10px; text-align: left;
+  border: 1px solid var(--borda); border-radius: var(--raio-cartao); background: var(--superficie); color: var(--texto); font: inherit; cursor: pointer; }
+.gr-item:hover { border-color: color-mix(in srgb, var(--acento) 55%, var(--borda)); }
+.gr-fig { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; background: var(--fundo); color: var(--acento); overflow: hidden; }
+.gr-fig img { width: 26px; height: 26px; object-fit: contain; }
+.gr-txt { display: grid; gap: 1px; min-width: 0; font-size: 13.5px; }
+.gr-txt strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gr-txt small { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

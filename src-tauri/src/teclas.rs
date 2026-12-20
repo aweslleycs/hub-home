@@ -4,7 +4,8 @@
 //! Configurações. Cada combinação é registrada no Windows; quando apertada, [`ao_apertar`] faz a parte nativa
 //! (trazer a janela, ligar o modo jogo...) e avisa a interface.
 //!
-//! Ações: `paleta`, `hub` (abrir/recolher), `chat`, `jogo` (modo jogo na hora) e `desempenho` (energia no máximo).
+//! Ações: `paleta`, `hub` (abrir/recolher), `chat`, `jogo` (modo jogo na hora), `desempenho` (energia no máximo),
+//! `gravar` (grava a janela da frente; de novo, para) e `copiados` (histórico da área de transferência).
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -61,6 +62,16 @@ pub fn ao_apertar(app: &AppHandle, atalho: &Shortcut, estado: ShortcutState) {
         "desempenho" => {
             let a = app.clone();
             std::thread::spawn(move || { let on = crate::jogo::desempenho(None); let _ = a.emit_to("ui", "tecla-desempenho", on); });
+        }
+        // grava a janela da frente (o jogo) sem trazer o Hub; de novo, para
+        "gravar" => {
+            #[cfg(windows)]
+            crate::gravar::alternar(app.clone(), None);
+        }
+        "copiados" => {
+            crate::jogo::liberar(app);
+            trazer(app);
+            let _ = app.emit_to("ui", "abrir-copiados", ());
         }
         _ => {}
     }

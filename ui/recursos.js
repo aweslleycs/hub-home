@@ -18,7 +18,7 @@ const REGRAS_DOWNLOADS = [
 ];
 
 /** teclas de atalho padrão (ação → combinação no formato do Tauri) */
-const TECLAS_PADRAO = { paleta: 'Alt+Space', hub: '', chat: '', jogo: 'Ctrl+Alt+J', desempenho: 'Ctrl+Alt+P' };
+const TECLAS_PADRAO = { paleta: 'Alt+Space', hub: '', chat: '', jogo: 'Ctrl+Alt+J', desempenho: 'Ctrl+Alt+P', gravar: 'Ctrl+Alt+R', copiados: '' };
 
 /** preferências dos recursos, com os valores padrão e a migração das versões antigas */
 const R = () => {
@@ -27,6 +27,8 @@ const R = () => {
   // 0.2.0 guardava só a tecla da paleta
   r.teclas ||= { ...TECLAS_PADRAO, paleta: r.paleta ?? TECLAS_PADRAO.paleta };
   delete r.paleta;
+  // ações que chegaram depois (0.4.0: gravar e copiados) entram com a tecla padrão
+  for (const [k, v] of Object.entries(TECLAS_PADRAO)) r.teclas[k] ??= v;
   r.monitor ??= true;
   r.calor ??= true;
   r.atualizar ??= true;
@@ -38,6 +40,9 @@ const R = () => {
   r.jogo.fechar ||= [];
   r.jogo.reabrir ??= true;
   r.ping ||= { ativo: true, limite: 90, alvo: '' };
+  r.gravacao ||= { som: true, fps: 60 };
+  r.copiados ||= { ativo: true, colar: true };
+  r.foco ||= { minutos: 25, pausa: 5 };
   r.downloads ||= { automatico: false, regras: REGRAS_DOWNLOADS.map((x) => ({ ...x, exts: [...x.exts] })) };
   return r;
 };
@@ -76,6 +81,13 @@ window.Paleta = (() => {
     { nome: 'Ligar ou desligar o modo jogo', icone: 'controle', acao: () => Config.alternarJogo() },
     { nome: 'Ligar ou desligar o desempenho máximo', icone: 'raio', acao: () => Config.alternarDesempenho() },
     { nome: 'Procurar atualização do Hub', icone: 'recarregar', acao: () => Config.procurar(true) },
+    Gravacao.gravando()
+      ? { nome: 'Parar a gravação de tela', icone: 'gravar', acao: () => Gravacao.parar() }
+      : { nome: 'Gravar a tela', icone: 'gravar', acao: () => Gravacao.comecar() },
+    { nome: 'Copiados (área de transferência)', icone: 'copiados', acao: () => Copiados.abrir() },
+    Foco.ativo()
+      ? { nome: 'Encerrar o foco', icone: 'foco', acao: () => Foco.encerrar() }
+      : { nome: `Começar um foco de ${R().foco.minutos} min`, icone: 'foco', acao: () => Foco.comecar() },
     { nome: 'Nova nota', icone: 'nota', acao: async () => { await mostrarAba('inicio'); $('#c-nova-nota')?.click(); } },
   ];
 

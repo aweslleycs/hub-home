@@ -184,7 +184,7 @@ fn nome_do_exe(exe: &str) -> String {
 
 /// nome bonito do programa (FileDescription do .exe), ex.: "Google Chrome" em vez de "chrome"
 #[cfg(windows)]
-fn descricao(exe: &str) -> Option<String> {
+pub fn descricao(exe: &str) -> Option<String> {
     use windows::core::HSTRING;
     use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
     unsafe {
@@ -204,7 +204,7 @@ fn descricao(exe: &str) -> Option<String> {
     }
 }
 #[cfg(not(windows))]
-fn descricao(_: &str) -> Option<String> { None }
+pub fn descricao(_: &str) -> Option<String> { None }
 
 #[cfg(windows)]
 pub fn em_foco() -> Option<String> {

@@ -30,6 +30,8 @@ schemars = "1"
 webview2-com = "0.39"
 windows-core = "0.62"
 winreg = "0.55"
+# gravação de tela: Windows Graphics Capture + codificação na placa de vídeo (Media Foundation)
+windows-capture = "2.0.1"
 windows = { version = "0.61", features = [
   "Win32_Foundation",
   "Win32_Graphics_Gdi",
@@ -52,6 +54,12 @@ windows = { version = "0.61", features = [
   "Win32_Security",
   "Win32_System_IO",
   "Win32_System_TaskScheduler",
+  "Win32_Media_Audio",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_System_DataExchange",
+  "Win32_System_Memory",
+  "Win32_UI_Accessibility",
+  "Win32_Graphics_Dwm",
   "Win32_NetworkManagement_IpHelper",
   "Win32_Networking_WinSock",
   "Media_Control",

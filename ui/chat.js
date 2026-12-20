@@ -122,6 +122,26 @@ window.Chat = (() => {
     .replace(/\s{2,}/g, ' ').trim()) || 'Lembrete';
 
   /** resposta sem IA: dieta (texto do PDF), pedido de lembrete/rotina, ou o que existe hoje */
+  /** pedidos que viram ação na hora, com ou sem a chave do Claude: foco e gravação de tela */
+  function comandoRapido(t) {
+    if (/^\s*(?:encerra|encerrar|para|parar|termina|terminar|cancela|cancelar)\s+(?:o\s+)?(?:foco|pomodoro)\b/i.test(t)) {
+      if (!Foco.ativo()) return { resposta: 'Não tem foco rodando agora.', acoes: [] };
+      Foco.encerrar();
+      return { resposta: 'Foco encerrado. Os avisos que estavam esperando já saíram.', acoes: [] };
+    }
+    if (/^\s*(?:(?:começa|começar|comece|inicia|iniciar|liga|ligar|bora|quero|vamos)\s+)?(?:(?:um|uma|o|modo)\s+)*(?:foco|pomodoro|focar)\b/i.test(t)) {
+      const m = t.match(/(\d{1,3})\s*(?:min|minutos?)\b/i), h = t.match(/(\d)\s*h(?:oras?)?\b/i);
+      const min = Math.min(240, Math.max(1, m ? +m[1] : h ? +h[1] * 60 : R().foco.minutos));
+      Foco.comecar(min);
+      return { resposta: `Foco de ${min} min começou. Os avisos dos sites esperam até o fim; lembretes e agenda continuam chegando.`, acoes: [] };
+    }
+    if (/^\s*(?:grava|gravar|grave|começa a gravar|começar a gravar)\b.*\btela\b/i.test(t)) {
+      Gravacao.comecar();
+      return { resposta: 'Abri a lista de telas e janelas: escolha o que gravar. Para parar, use o botão vermelho no topo do Hub ou a tecla de gravar.', acoes: [] };
+    }
+    return null;
+  }
+
   async function responderLocal(texto) {
     if (anexo) {
       const a = anexo;
@@ -168,7 +188,9 @@ window.Chat = (() => {
     pensando = true; render();
     let r;
     try {
-      if (comIA && NO_APP) {
+      const rapido = !anexo && comandoRapido(texto);
+      if (rapido) r = rapido;
+      else if (comIA && NO_APP) {
         const historico = c.msgs.slice(-20).map((m) => ({ papel: m.papel, texto: m.texto }));
         const txtAnexo = anexo && !anexo.pdf ? `\n\n[conteúdo de ${anexo.nome}]\n${new TextDecoder().decode(Uint8Array.from(atob(anexo.b64), (ch) => ch.charCodeAt(0)))}` : '';
         if (txtAnexo) historico[historico.length - 1].texto += txtAnexo;

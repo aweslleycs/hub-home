@@ -21,6 +21,9 @@ agenda, notas e o que está tocando. A ideia é deixar a área de trabalho vazia
 - [Abas de sites](#abas-de-sites)
 - [Notificações](#notificações)
 - [Modo jogo](#modo-jogo)
+- [Gravação de tela](#gravação-de-tela)
+- [Copiados](#copiados)
+- [Foco](#foco)
 - [Organizador de downloads](#organizador-de-downloads)
 - [Histórico](#histórico)
 - [Integrações](#integrações)
@@ -257,6 +260,42 @@ Com o [ExitLag](https://www.exitlag.com) instalado, o aviso traz o botão **Abri
 frente para você trocar a rota (o ExitLag não oferece API para trocar sozinho). Jogos que só usam UDP podem ter um
 servidor de referência fixo em **Configurações → Ping no jogo**.
 
+## Gravação de tela
+
+**Gravar tela** (Início, paleta ou chat: "gravar a tela") mostra as telas e as janelas abertas, com o ícone de cada
+programa. Clique numa: o Hub recolhe e a gravação começa. A tecla **Ctrl + Alt + R** grava direto a janela da frente,
+sem tirar o foco dela (bom para jogo); apertar de novo para.
+
+- Gravando, a bolinha ganha um ponto vermelho e o topo do painel mostra o tempo; clique nele para parar. O Windows
+  desenha uma borda amarela em volta do que está sendo gravado.
+- O vídeo vai para `Vídeos\Hub Home`, em MP4 (H.264 com áudio AAC), e abre em qualquer player, no WhatsApp e em
+  editores. Ao terminar, um aviso traz **Abrir** e **Mostrar na pasta**; o vídeo também fica no [Histórico](#histórico).
+- Junto vai o som do PC: o que toca nas caixas ou no fone. Em **Configurações → Gravação de tela** dá para
+  desligar o som e escolher 60 ou 30 quadros por segundo.
+- A codificação roda na placa de vídeo, então o jogo perde pouco desempenho.
+
+## Copiados
+
+Histórico do que você copia: textos e prints (Win + Shift + S). Abre pelo Início, pela paleta ou por uma tecla
+escolhida em Configurações. Digite para filtrar; **Enter** cola o primeiro.
+
+- Clicar num item cola no programa em que você estava. Com **Colar direto** desligado, ele só volta para a área de
+  transferência.
+- Guarda até 60 itens e 12 prints, só no seu PC. O **alfinete** fixa um item, que nunca sai da lista.
+- O que gerenciadores de senha marcam como privado não entra, com as mesmas regras do histórico do próprio Windows.
+  Dá para desligar tudo em **Configurações → Copiados**.
+
+## Foco
+
+Um pomodoro: **Foco 25 min** no Início, na paleta ou no chat ("foco 50 min"). Enquanto dura:
+
+- os avisos dos sites esperam o fim (até 3 saem como vieram; mais que isso viram um aviso só, com todos no
+  Histórico). Lembretes e agenda continuam chegando;
+- a bolinha ganha um anel que se completa até o fim.
+
+No fim, um aviso oferece a pausa ou mais um foco. O Início mostra quantos focos você fez no dia. Os tempos de foco e
+de pausa ficam em **Configurações → Foco**.
+
 ## Organizador de downloads
 
 Separa os arquivos soltos da pasta Downloads em subpastas por tipo: Imagens, Vídeos, Músicas, Documentos,
@@ -271,7 +310,8 @@ Compactados e Instaladores. As regras (nome da pasta e extensões) são editáve
 ## Histórico
 
 O relógio no topo abre a lista do que aconteceu, agrupada por dia: avisos dos sites e do Hub, lembretes e rotinas
-disparados, avisos do modo jogo, downloads organizados (com **Desfazer** e **Mostrar**) e o que o chat criou. Filtros
+disparados, avisos do modo jogo, downloads organizados (com **Desfazer** e **Mostrar**), gravações de tela (com
+**Abrir**), focos concluídos e o que o chat criou. Filtros
 por tipo; guarda as últimas 300 entradas, só no seu PC.
 
 ## Integrações
@@ -376,7 +416,8 @@ Para não receber o aviso, desligue **Avisar quando houver versão nova**. **Pro
 | Paleta de comandos | **Alt + Espaço** de qualquer lugar, **Ctrl + K** no painel |
 | Modo jogo na hora | **Ctrl + Alt + J** |
 | Desempenho máximo | **Ctrl + Alt + P** |
-| Abrir/recolher o Hub, abrir o chat | Sem tecla de fábrica; escolha em Configurações → Teclas de atalho |
+| Gravar a janela da frente (de novo, para) | **Ctrl + Alt + R** |
+| Abrir/recolher o Hub, abrir o chat, Copiados | Sem tecla de fábrica; escolha em Configurações → Teclas de atalho |
 | Recolher o painel | **Esc**, o botão ✕ ou clicar fora (no Início e em Atalhos) |
 | Manter aberto | Botão de alfinete no topo |
 | Girar o carrossel | Roda do mouse, arrastar ou **← →** |
@@ -400,7 +441,8 @@ O Hub não tem conta, servidor próprio nem coleta de uso. O que sai do seu PC:
 - **Ping:** pacotes de ping vão só para o servidor do jogo que já está conectado (ou para o servidor de referência).
 - **Sites das abas:** funcionam como num navegador comum, com as regras de cada site.
 
-A medição de **mais usados** (nome do programa e minutos de uso) fica só num arquivo do seu PC.
+A medição de **mais usados** (nome do programa e minutos de uso), os **Copiados** e as **gravações de tela** ficam só no
+seu PC.
 
 ## Onde ficam os dados
 
@@ -411,6 +453,7 @@ Tudo fica em `%APPDATA%\dev.hubcasa.app\`:
 | `atalhos.json` | Categorias, atalhos, lembretes, rotinas, agenda, notas, conversa do chat, histórico, aparência e integrações (sem as credenciais) |
 | `uso.json` | Minutos de uso por programa, para os mais usados |
 | `capas\`, `icones\` | Cache de capas e ícones (256 px) |
+| `copiados\` | Prints da página Copiados (PNG) |
 | `guardados\` | Atalhos que você tirou da área de trabalho pelo Hub |
 
 O login dos sites fica em `%LOCALAPPDATA%\dev.hubcasa.app\`. As credenciais das integrações e a chave do Claude ficam

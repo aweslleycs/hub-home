@@ -3,6 +3,19 @@
 Todas as mudanças do Hub Home, da mais nova para a mais antiga. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o [SemVer](https://semver.org/lang/pt-BR/).
 
+## [Não lançado]
+
+### Novo
+- **Gravação de tela:** escolha a tela ou a janela numa lista com o ícone de cada programa, ou grave a janela da
+  frente pela tecla (Ctrl + Alt + R, de novo para). MP4 em H.264 + AAC, com o som do PC, codificado na placa de vídeo;
+  60 ou 30 quadros por segundo. Ponto vermelho na bolinha e tempo no topo do painel enquanto grava; o vídeo vai para
+  Vídeos\Hub Home e para o Histórico.
+- **Copiados:** histórico da área de transferência (textos e prints), com filtro, fixar e colar direto no programa
+  em que você estava. Respeita as marcas de privacidade dos gerenciadores de senha; desligável.
+- **Foco:** pomodoro com anel de progresso na bolinha. Os avisos dos sites esperam até o fim; no fim, pausa ou mais um
+  foco. Começa pelo Início, pela paleta ou pelo chat ("foco 50 min").
+- Cartão **Ferramentas** no Início, com Gravar tela, Copiados e Foco.
+
 ## [0.3.0] - 2026-12-20
 
 ### Novo

@@ -14,6 +14,9 @@
   <symbol id="i-engrenagem" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></symbol>
   <symbol id="i-conversa" viewBox="0 0 24 24"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 3.5V17A2.5 2.5 0 0 1 4 14.5z"/><path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01" stroke-width="2.6"/></symbol>
   <symbol id="i-relogio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-gravar" viewBox="0 0 24 24"><rect x="3.5" y="6" width="12.5" height="12" rx="2.5"/><path d="m16 10.5 4.5-2.5v8L16 13.5"/><circle cx="9.75" cy="12" r="2.2" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-copiados" viewBox="0 0 24 24"><rect x="8" y="8" width="11.5" height="12.5" rx="2"/><path d="M5.5 16V5.5a2 2 0 0 1 2-2H15M11 12.5h5.5M11 16h4"/></symbol>
+  <symbol id="i-foco" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/></symbol>
   <symbol id="i-clipe" viewBox="0 0 24 24"><path d="M15.5 7.5 9 14a2 2 0 0 0 2.8 2.8l7-7a4 4 0 0 0-5.6-5.6l-7.2 7.2a6 6 0 0 0 8.5 8.5L19 15.5"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></symbol>
   <symbol id="i-sinal" viewBox="0 0 24 24"><path d="M5 19v-3M10 19v-6M15 19v-9M20 19V7"/></symbol>
@@ -87,6 +90,7 @@
       <span id="abas-sites" class="abas-sites"></span>
     </nav>
     <div class="acoes">
+      <button id="b-gravando" class="btn btn-gravando" hidden aria-label="Parar a gravação" title="Gravando: clique para parar"><span class="ponto-rec" aria-hidden="true"></span><span class="num">0:00</span></button>
       <button id="b-historico" class="btn-icone" aria-label="Histórico" title="Histórico: avisos, downloads organizados e lembretes"><svg class="ic"><use href="#i-relogio"/></svg></button>
       <button id="b-config" class="btn-icone" aria-label="Configurações" title="Configurações: teclas, modo jogo, downloads, temperatura e assistente"><svg class="ic"><use href="#i-engrenagem"/></svg></button>
       <button id="b-aparencia" class="btn-icone" aria-label="Aparência" title="Aparência: temas e cores"><svg class="ic"><use href="#i-paleta"/></svg></button>
@@ -117,6 +121,15 @@
             <button class="btn-icone" data-midia="anterior" aria-label="Anterior"><svg class="ic"><use href="#i-anterior"/></svg></button>
             <button class="btn-icone grande" data-midia="tocar" id="c-m-tocar" aria-label="Tocar ou pausar"><svg class="ic"><use href="#i-pausar"/></svg></button>
             <button class="btn-icone" data-midia="proxima" aria-label="Próxima"><svg class="ic"><use href="#i-proxima"/></svg></button>
+          </div>
+        </section>
+
+        <section class="bloco ferramentas">
+          <header><h3>Ferramentas</h3><span id="c-foco-estado" class="nota num" aria-live="polite"></span></header>
+          <div class="ferr-botoes">
+            <button id="c-gravar" class="btn" title="Gravar uma janela ou a tela, com o som do PC"><svg class="ic"><use href="#i-gravar"/></svg>Gravar tela</button>
+            <button id="c-copiados" class="btn" title="Histórico do que você copiou: textos e prints"><svg class="ic"><use href="#i-copiados"/></svg>Copiados</button>
+            <button id="c-foco" class="btn" title="Começar um foco"><svg class="ic"><use href="#i-foco"/></svg><span>Foco 25 min</span></button>
           </div>
         </section>
 
@@ -338,6 +351,25 @@
           <p id="cf-ia-estado" class="nota"></p>
         </div>
 
+        <div class="ap-sec" id="cf-sec-gravacao">Gravação de tela <span class="nota">vai para Vídeos\Hub Home, em MP4</span></div>
+        <div class="ap-ajustes">
+          <label class="marcar marcar-2"><input type="checkbox" id="cf-grav-som"><span>Gravar o som do PC<span class="nota">o que estiver tocando nas caixas ou no fone (jogo, vídeo, chamada)</span></span></label>
+          <div class="ap-linha"><span>Quadros (fps)</span><select id="cf-grav-fps" class="ap-select" aria-label="Quadros por segundo"><option value="60">60 (jogos, movimento)</option><option value="30">30 (arquivo menor)</option></select><span></span></div>
+          <p class="msg-info nota">O botão Gravar tela mostra as telas e as janelas abertas para você escolher. A tecla de atalho grava direto a janela da frente; apertar de novo para. Enquanto grava, o Windows mostra uma borda amarela em volta.</p>
+        </div>
+
+        <div class="ap-sec" id="cf-sec-copiados">Copiados <span class="nota">histórico da área de transferência</span></div>
+        <div class="ap-ajustes">
+          <label class="marcar marcar-2"><input type="checkbox" id="cf-cp-ativo"><span>Guardar o que eu copiar<span class="nota">textos e prints, só neste PC (até 60 itens). Senhas copiadas de gerenciadores de senha não entram</span></span></label>
+          <label class="marcar marcar-2"><input type="checkbox" id="cf-cp-colar"><span>Colar direto ao escolher<span class="nota">o Hub recolhe e cola no programa em que você estava; desligado, só copia</span></span></label>
+        </div>
+
+        <div class="ap-sec" id="cf-sec-foco">Foco <span class="nota">os avisos dos sites esperam até o fim</span></div>
+        <div class="ap-ajustes">
+          <div class="ap-linha cf-linha"><span>Foco</span><input id="cf-foco-min" class="entrada cf-num" type="number" min="5" max="240" step="5" aria-label="Minutos de foco"><span class="nota">min</span></div>
+          <div class="ap-linha cf-linha"><span>Pausa</span><input id="cf-foco-pausa" class="entrada cf-num" type="number" min="1" max="60" aria-label="Minutos de pausa"><span class="nota">min</span></div>
+        </div>
+
         <div class="ap-sec">Notificações <span class="nota">avisos dos sites num balão ao lado da bolinha</span></div>
         <div class="ap-ajustes">
           <label class="marcar marcar-2"><input type="checkbox" id="ap-silenciar"><span>Silenciar todas as notificações<span class="nota">sites e lembretes; nada aparece até você religar</span></span></label>
@@ -377,6 +409,29 @@
       <div class="ap-rolagem"><ul id="hi-lista" class="hi-lista"></ul></div>
     </div>
 
+    <!-- Copiados: histórico da área de transferência -->
+    <div id="v-copiados" class="vista v-aparencia" hidden>
+      <div class="cat-topo">
+        <button id="b-cp-voltar" class="btn-icone" aria-label="Voltar"><svg class="ic"><use href="#i-voltar"/></svg></button>
+        <h2 class="cat-nome">Copiados</h2>
+        <button id="b-cp-limpar" class="btn btn-texto" style="margin-left:auto">Limpar</button>
+      </div>
+      <label class="busca cp-busca"><svg class="ic"><use href="#i-buscar"/></svg><input id="cp-busca" autocomplete="off" spellcheck="false" placeholder="Filtrar (Enter cola o primeiro)" aria-label="Filtrar os copiados"></label>
+      <p id="cp-estado" class="nota cp-estado"></p>
+      <div class="ap-rolagem"><ul id="cp-lista" class="cp-lista"></ul></div>
+    </div>
+
+    <!-- Gravar tela: escolher a tela ou a janela -->
+    <div id="v-gravar" class="vista v-aparencia" hidden>
+      <div class="cat-topo">
+        <button id="b-gr-voltar" class="btn-icone" aria-label="Voltar"><svg class="ic"><use href="#i-voltar"/></svg></button>
+        <h2 class="cat-nome">Gravar tela</h2>
+        <button id="b-gr-atualizar" class="btn btn-texto" style="margin-left:auto"><svg class="ic"><use href="#i-recarregar"/></svg>Atualizar</button>
+      </div>
+      <p class="nota gr-ajuda">Escolha o que gravar. O Hub recolhe e a gravação começa; para parar, use o botão vermelho no topo do Hub ou a tecla de gravar.</p>
+      <div class="ap-rolagem"><ul id="gr-lista" class="gr-lista"></ul></div>
+    </div>
+
     <!-- Chat: assistente que organiza lembretes, rotinas e agenda (lê PDF de dieta) -->
     <div id="v-chat" class="vista v-chat" hidden>
       <div id="ch-msgs" class="ch-msgs" aria-live="polite"></div>
@@ -404,6 +459,9 @@
 <script src="recursos.js"></script>
 <script src="config.js"></script>
 <script src="historico.js"></script>
+<script src="copiados.js"></script>
+<script src="gravacao.js"></script>
+<script src="foco.js"></script>
 <script src="chat.js"></script>
 <script src="rosto-vivo.js"></script>
 <script src="inicio.js"></script>

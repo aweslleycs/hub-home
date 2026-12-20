@@ -293,7 +293,7 @@ $('#abas-sites').addEventListener('wheel', (e) => { const s = e.currentTarget; i
 
 const VISTAS = {
   casa: '#v-casa', inicio: '#v-inicio', categoria: '#v-categoria', importar: '#v-importar', chat: '#v-chat', web: '#v-web',
-  aparencia: '#v-aparencia', config: '#v-config', historico: '#v-historico',
+  aparencia: '#v-aparencia', config: '#v-config', historico: '#v-historico', copiados: '#v-copiados', gravar: '#v-gravar',
 };
 function mostrarVista(v) {
   for (const [k, s] of Object.entries(VISTAS)) $(s).hidden = k !== v;
@@ -301,8 +301,8 @@ function mostrarVista(v) {
   if (v === 'inicio') renderInicio();
 }
 
-// ---------- páginas de ajuste: Aparência, Configurações e Histórico (abrem por cima da aba atual) ----------
-const PAGINAS = ['aparencia', 'config', 'historico'];
+// ---------- páginas: Aparência, Configurações, Histórico, Copiados e Gravar tela (abrem por cima da aba atual) ----------
+const PAGINAS = ['aparencia', 'config', 'historico', 'copiados', 'gravar'];
 async function abrirPagina(v) {
   if (estado.modo === 'bolha') await abrirPainel();
   // sobre um site, a página web (que fica por cima de tudo) sai antes
@@ -310,7 +310,7 @@ async function abrirPagina(v) {
   window.Inicio?.sair();
   window.Monitor?.sair();
   mostrarVista(v);
-  ({ aparencia: renderAparencia, config: () => window.Config?.render(), historico: () => window.Historico?.render() })[v]?.();
+  ({ aparencia: renderAparencia, config: () => window.Config?.render(), historico: () => window.Historico?.render(), copiados: () => window.Copiados?.render(), gravar: () => window.Gravacao?.render() })[v]?.();
   $(VISTAS[v]).scrollTop = 0;
 }
 function voltarPagina() {
@@ -640,6 +640,8 @@ const simboloDe = (id) => { const s = document.getElementById(`i-${id}`); return
 let avisosPendentes = [];
 async function mostrarBalao(n) {
   if (!n.registrado) { window.Historico?.doBalao(n); n.registrado = true; }
+  // durante o foco, aviso de site espera o fim (já está no Histórico)
+  if (window.Foco?.segurar(n)) return;
   window.RostoVivo?.pular();
   const ok = await invoke('balao_mostrar', { aviso: { ...n, tema: temaBalao() } }).catch(() => true);
   // tela cheia (jogo, apresentação): mostra quando liberar; aviso feito para o jogo já perdeu o sentido depois
@@ -1387,6 +1389,9 @@ async function iniciar() {
   window.Monitor?.iniciar();
   window.Config?.iniciar();
   window.Historico?.iniciar();
+  window.Copiados?.iniciar();
+  window.Gravacao?.iniciar();
+  window.Foco?.iniciar();
   window.Chat?.iniciar();
   window.RostoVivo?.iniciar();
   $('#b-fechar').onclick = recolher;

@@ -249,7 +249,7 @@ pub fn nome_do_pid(pid: u32) -> Option<String> {
 }
 
 #[cfg(windows)]
-fn exe_do_pid(pid: u32) -> Option<String> {
+pub fn exe_do_pid(pid: u32) -> Option<String> {
     use windows::core::PWSTR;
     use windows::Win32::Foundation::CloseHandle;
     use windows::Win32::System::Threading::*;

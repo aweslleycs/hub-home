@@ -5,7 +5,7 @@
 
 window.Historico = (() => {
   const MAX = 300, DESFAZER_MAX = 20;
-  const TIPOS = { tudo: ['Tudo', 'relogio'], aviso: ['Avisos', 'sino'], lembrete: ['Lembretes', 'calendario'], download: ['Downloads', 'download'], jogo: ['Jogo', 'controle'], chat: ['Chat', 'conversa'] };
+  const TIPOS = { tudo: ['Tudo', 'relogio'], aviso: ['Avisos', 'sino'], lembrete: ['Lembretes', 'calendario'], download: ['Downloads', 'download'], jogo: ['Jogo', 'controle'], gravacao: ['Gravações', 'gravar'], foco: ['Foco', 'foco'], chat: ['Chat', 'conversa'] };
   let filtro = 'tudo';
 
   const lista = () => (dados.historico ||= []);
@@ -29,7 +29,7 @@ window.Historico = (() => {
   function doBalao(n) {
     if (n.semHistorico || n.site === 'historico') return;
     const tipo = n.tipo || (n.durante_jogo ? 'jogo' : n.site === 'hub' && /^(Lembrete|Agenda|Rotina)/.test(n.titulo || '') ? 'lembrete' : 'aviso');
-    registrar({ tipo, titulo: n.titulo || n.nome, corpo: n.corpo || '', origem: n.nome, site: siteDe(n.site) ? n.site : null });
+    registrar({ tipo, titulo: n.titulo || n.nome, corpo: n.corpo || '', origem: n.nome, site: siteDe(n.site) ? n.site : null, arquivo: n.arquivo });
   }
 
   /** um lote de downloads organizados (do botão ou do modo automático) */
@@ -87,6 +87,14 @@ window.Historico = (() => {
         pasta.onclick = () => invoke('abrir', { alvo: e.movidos[0].para.split('\\').slice(0, -1).join('\\') }).catch(() => {});
         botoes.push(b, pasta);
       } else if (e.desfeito) botoes.push(el('span', { class: 'nota' }, 'desfeito'));
+      // gravação de tela: abrir o vídeo ou mostrar na pasta
+      if (e.arquivo) {
+        const abrir = el('button', { type: 'button', class: 'btn btn-texto' }, icone('play'), 'Abrir');
+        abrir.onclick = () => invoke('abrir', { alvo: e.arquivo }).catch((x) => aviso(String(x), true));
+        const pasta = el('button', { type: 'button', class: 'btn btn-texto' }, 'Mostrar');
+        pasta.onclick = () => invoke('mostrar_na_pasta', { caminho: e.arquivo }).catch((x) => aviso(String(x), true));
+        botoes.push(abrir, pasta);
+      }
       const li = el('li', { class: `hi-item${e.site ? ' clicavel' : ''}` },
         el('span', { class: 'hi-ic' }, icone(TIPOS[e.tipo]?.[1] || 'sino')),
         el('span', { class: 'hi-txt' }, el('strong', {}, e.titulo), e.corpo ? el('span', {}, e.corpo) : null, el('small', { class: 'nota' }, [hora, e.origem].filter(Boolean).join(' · '))),

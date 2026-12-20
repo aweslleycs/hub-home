@@ -6,6 +6,10 @@
 mod assistente;
 mod downloads;
 mod extras;
+#[cfg(windows)]
+mod area;
+#[cfg(windows)]
+mod gravar;
 mod jogo;
 mod notificacoes;
 mod pc;
@@ -70,6 +74,70 @@ fn abrir(app: AppHandle, alvo: String) -> Result<(), String> {
     } else {
         Err("o arquivo não existe mais".into())
     }
+}
+
+// ---------- gravação de tela (ver gravar.rs) ----------
+/// grava a tela ou a janela escolhida na lista (sem alvo: a janela da frente). Se já estiver gravando, para.
+#[cfg(windows)]
+#[tauri::command]
+fn gravar_alternar(app: AppHandle, alvo: Option<gravar::Alvo>) {
+    gravar::alternar(app, alvo);
+}
+
+/// telas e janelas que dá para gravar
+#[cfg(windows)]
+#[tauri::command]
+async fn gravar_opcoes() -> Vec<gravar::Opcao> {
+    gravar::opcoes()
+}
+
+#[tauri::command]
+fn gravar_config(som: bool, fps: u32) {
+    #[cfg(windows)]
+    gravar::configurar(gravar::Opcoes { som, fps });
+    #[cfg(not(windows))]
+    let _ = (som, fps);
+}
+
+#[tauri::command]
+fn gravar_estado() -> bool {
+    #[cfg(windows)]
+    return gravar::gravando();
+    #[allow(unreachable_code)]
+    false
+}
+
+// ---------- histórico da área de transferência (ver area.rs) ----------
+#[tauri::command]
+fn area_config(ativo: bool) {
+    #[cfg(windows)]
+    area::ligar(ativo);
+    #[cfg(not(windows))]
+    let _ = ativo;
+}
+
+/// põe um item do histórico de volta na área de transferência; `colar` manda Ctrl + V no programa de antes
+#[tauri::command]
+fn area_copiar(texto: Option<String>, arquivo: Option<String>, colar: bool) -> Result<(), String> {
+    #[cfg(windows)]
+    return area::copiar(texto, arquivo, colar);
+    #[allow(unreachable_code)]
+    { let _ = (texto, arquivo, colar); Err("só no Windows".into()) }
+}
+
+#[tauri::command]
+fn area_apagar(arquivo: String) {
+    #[cfg(windows)]
+    area::apagar(&arquivo);
+    #[cfg(not(windows))]
+    let _ = arquivo;
+}
+
+/// abre o Explorer com o arquivo selecionado
+#[tauri::command]
+fn mostrar_na_pasta(caminho: String) -> Result<(), String> {
+    if !std::path::Path::new(&caminho).exists() { return Err("o arquivo não existe mais".into()); }
+    std::process::Command::new("explorer").arg(format!("/select,{caminho}")).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
 // ---------- Windows: área de trabalho, Steam, ícones ----------
@@ -567,7 +635,8 @@ fn main() {
             pc_leitura, modo_jogo_config, apps_abertos, atualizacao_verificar, atualizacao_instalar,
             teclas_definir, teclas_pausar, jogo_alternar, desempenho_alternar, cursor_pos,
             sensores_estado, sensores_instalar, sensores_remover, rede_config, exitlag_estado, exitlag_abrir,
-            downloads_config, downloads_organizar, downloads_desfazer, downloads_pasta, ia_chave, ia_conversar, pdf_texto, arquivo_b64
+            downloads_config, downloads_organizar, downloads_desfazer, downloads_pasta, ia_chave, ia_conversar, pdf_texto, arquivo_b64,
+            gravar_alternar, gravar_opcoes, gravar_config, gravar_estado, mostrar_na_pasta, area_config, area_copiar, area_apagar
         ])
         .setup(|app| {
             let abrir_m = MenuItem::with_id(app, "abrir", "Abrir o Hub Home", true, None::<&str>)?;
@@ -594,6 +663,8 @@ fn main() {
             criar_janela(app)?;
             notificacoes::criar_balao(app)?;
             jogo::vigiar(app.handle().clone());
+            #[cfg(windows)]
+            area::iniciar(app.handle().clone());
             downloads::vigiar(app.handle().clone());
             // tempo de uso dos programas: só neste PC, para montar os "mais usados" do Início
             let uso = std::sync::Arc::new(extras::EstadoUso::abrir(&pasta(app.handle())));
