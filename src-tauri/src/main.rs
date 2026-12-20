@@ -192,6 +192,22 @@ fn tema_sites(app: AppHandle, modo: String) {
     let _ = (app, modo);
 }
 
+/// quais protocolos (discord, spotify, whatsapp...) têm app instalado que os atende
+#[tauri::command]
+fn protocolos(lista: Vec<String>) -> Vec<String> {
+    #[cfg(windows)]
+    {
+        use winreg::{enums::HKEY_CLASSES_ROOT, RegKey};
+        let raiz = RegKey::predef(HKEY_CLASSES_ROOT);
+        lista.into_iter()
+            .filter(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
+            .filter(|p| raiz.open_subkey(p).map(|k| k.get_raw_value("URL Protocol").is_ok()).unwrap_or(false))
+            .collect()
+    }
+    #[cfg(not(windows))]
+    { let _ = lista; vec![] }
+}
+
 /// endereços de login que precisam abrir como janela do próprio site (OAuth em popup)
 fn eh_login(u: &tauri::Url) -> bool {
     let host = u.host_str().unwrap_or("");
@@ -289,7 +305,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             dados_ler, dados_gravar, abrir, area_de_trabalho, instalados, descrever, copiar_capa, steam_jogos, steam_capa, icone, guardar, guardar_admin, devolver,
             pasta_guardados, web_mostrar, web_esconder, web_recarregar, web_fechar, midia_info, midia_acao,
-            mais_usados, integracao_segredo, integracao_enviar, tema_sites
+            mais_usados, integracao_segredo, integracao_enviar, tema_sites, protocolos
         ])
         .setup(|app| {
             let abrir_m = MenuItem::with_id(app, "abrir", "Abrir o Hub Casa", true, None::<&str>)?;

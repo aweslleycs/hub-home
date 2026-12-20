@@ -105,7 +105,10 @@ A primeira aba junta o que você olha várias vezes por dia.
 
 ![Aba do YouTube no modo escuro](docs/prints/aba-site.png)
 
-Os ícones no topo abrem sites dentro do próprio painel, cada um no seu tamanho:
+Os ícones no topo abrem os serviços que você mais usa. **Se o app já está instalado no PC** (WhatsApp, Discord,
+Spotify, Claude, ChatGPT ou Notion de desktop), o ícone abre esse app, já logado, e a bolinha recolhe para não ficar
+na frente. Esses ícones têm um pontinho colorido. Sem o app instalado, o site abre dentro do painel, cada um no seu
+tamanho:
 
 | Ícone | Site | Observação |
 | --- | --- | --- |
@@ -118,7 +121,10 @@ Os ícones no topo abrem sites dentro do próprio painel, cada um no seu tamanho
 | ChatGPT | chatgpt.com | |
 | Notion | notion.so | Vem desligado. Ligue em Aparência. |
 
-- **Login:** cada site guarda o login. As janelas de "Entrar com Google/Apple/Microsoft" abrem dentro do app, para
+- **App do PC ou dentro do Hub:** em **Aparência → Abas de sites**, cada serviço com app instalado tem a opção
+  **App do PC / No Hub**. Use **No Hub** se preferir a versão web dentro do painel (por exemplo, se o WhatsApp de
+  desktop está instalado mas você usa o web).
+- **Login:** cada site aberto dentro do Hub guarda o login. As janelas de "Entrar com Google/Apple/Microsoft" abrem dentro do app, para
   o login voltar para o site certo. Outros links que abririam uma janela nova vão para o seu navegador padrão.
 - **Outros sites:** em **Aparência → Abas de sites** dá para ligar e desligar cada aba e adicionar qualquer site
   (`https://`).

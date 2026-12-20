@@ -14,28 +14,43 @@ const TOPO = 52;
 const TAMANHOS = { inicio: [600, 680], atalhos: [600, 540] };
 // abas de sites (dá para ligar, desligar e adicionar outras em Aparência)
 const SITES_PADRAO = [
-  { id: 'whatsapp', nome: 'WhatsApp', url: 'https://web.whatsapp.com/', icone: 'chat', w: 1060, h: 760, ativo: true },
-  { id: 'discord', nome: 'Discord', url: 'https://discord.com/app', icone: 'fone', w: 1100, h: 760, ativo: true },
+  { id: 'whatsapp', nome: 'WhatsApp', app: 'whatsapp://', url: 'https://web.whatsapp.com/', icone: 'chat', w: 1060, h: 760, ativo: true },
+  { id: 'discord', nome: 'Discord', app: 'discord://', url: 'https://discord.com/app', icone: 'fone', w: 1100, h: 760, ativo: true },
   { id: 'instagram', nome: 'Instagram', url: 'https://www.instagram.com/', icone: 'camera', w: 580, h: 900, ativo: true },
-  { id: 'spotify', nome: 'Spotify', url: 'https://open.spotify.com/', icone: 'musica', w: 1060, h: 760, ativo: true },
+  { id: 'spotify', nome: 'Spotify', app: 'spotify://', url: 'https://open.spotify.com/', icone: 'musica', w: 1060, h: 760, ativo: true },
   { id: 'youtube', nome: 'YouTube', url: 'https://www.youtube.com/', icone: 'play', w: 1100, h: 760, ativo: true },
-  { id: 'claude', nome: 'Claude Code', url: 'https://claude.ai/code', icone: 'terminal', w: 1100, h: 800, ativo: true },
-  { id: 'chatgpt', nome: 'ChatGPT', url: 'https://chatgpt.com/', icone: 'brilho', w: 1060, h: 800, ativo: true },
-  { id: 'notion', nome: 'Notion', url: 'https://www.notion.so/', icone: 'pagina', w: 1060, h: 780, ativo: false },
+  { id: 'claude', nome: 'Claude Code', app: 'claude://', url: 'https://claude.ai/code', icone: 'terminal', w: 1100, h: 800, ativo: true },
+  { id: 'chatgpt', nome: 'ChatGPT', app: 'chatgpt://', url: 'https://chatgpt.com/', icone: 'brilho', w: 1060, h: 800, ativo: true },
+  { id: 'notion', nome: 'Notion', app: 'notion://', url: 'https://www.notion.so/', icone: 'pagina', w: 1060, h: 780, ativo: false },
 ];
-const SITES_VERSAO = 2;
+const SITES_VERSAO = 3;
 // listas salvas antes ganham os sites novos na ordem padrão (mantendo o que a pessoa ligou ou desligou) e o Notion sai do topo
 function migrarSites() {
   if (!dados.sites || (dados.sitesVersao || 1) >= SITES_VERSAO) return;
   const antigos = dados.sites;
   dados.sites = [
-    ...SITES_PADRAO.map((p) => { const a = antigos.find((x) => x.id === p.id); return a && p.id !== 'notion' ? { ...p, ativo: a.ativo } : { ...p }; }),
+    ...SITES_PADRAO.map((p) => {
+      const a = antigos.find((x) => x.id === p.id);
+      if (!a || (p.id === 'notion' && (dados.sitesVersao || 1) < 2)) return { ...p };
+      return { ...p, ativo: a.ativo, web: a.web };
+    }),
     ...antigos.filter((x) => !SITES_PADRAO.some((p) => p.id === x.id)),
   ];
   dados.sitesVersao = SITES_VERSAO;
   gravar();
 }
 const siteDe = (id) => (dados.sites || []).find((x) => x.id === id);
+// site com app instalado no PC (Discord, Spotify, WhatsApp...): o ícone abre o app, já logado, em vez da versão web
+const esquema = (u) => (u || '').split(':')[0];
+const temApp = (x) => !!x?.app && !!estado.apps?.has(esquema(x.app));
+const usaApp = (x) => temApp(x) && !x.web;
+async function lerApps() {
+  if (!NO_APP) return;
+  const lista = [...new Set([...SITES_PADRAO, ...(dados.sites || [])].map((x) => esquema(x.app)).filter(Boolean))];
+  estado.apps = new Set(await invoke('protocolos', { lista }).catch(() => []));
+  renderAbas();
+  if (!$('#v-aparencia').hidden) renderSites();
+}
 const tamanhoDe = (aba) => TAMANHOS[aba] || (siteDe(aba) ? [siteDe(aba).w || 1060, siteDe(aba).h || 760] : TAMANHOS.atalhos);
 const CDN_CAPA = (appid) => `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${appid}/library_600x900.jpg`;
 
@@ -190,6 +205,14 @@ async function restaurarPosicao() {
 
 // ---------- abas ----------
 async function mostrarAba(aba, inicial = false) {
+  const alvoApp = siteDe(aba);
+  if (usaApp(alvoApp)) {
+    if (inicial) aba = 'inicio';
+    else {
+      invoke('abrir', { alvo: alvoApp.app }).then(() => recolher()).catch((e) => aviso(String(e), true));
+      return;
+    }
+  }
   const mudou = aba !== estado.aba;
   estado.aba = aba;
   for (const b of document.querySelectorAll('.aba')) {
@@ -225,7 +248,8 @@ function renderAbas() {
   if (!dados.sites) { dados.sites = SITES_PADRAO.map((x) => ({ ...x })); dados.sitesVersao = SITES_VERSAO; }
   const box = $('#abas-sites');
   box.replaceChildren(...dados.sites.filter((x) => x.ativo).map((x) => {
-    const b = el('button', { class: 'aba aba-site', role: 'tab', 'aria-selected': 'false', 'data-aba': x.id, title: x.nome, 'aria-label': x.nome }, icone(x.icone || 'globo'));
+    const rot = usaApp(x) ? `${x.nome} (abre o app instalado)` : x.nome;
+    const b = el('button', { class: `aba aba-site${usaApp(x) ? ' aba-app' : ''}`, role: 'tab', 'aria-selected': 'false', 'data-aba': x.id, title: rot, 'aria-label': rot }, icone(x.icone || 'globo'));
     return b;
   }));
   for (const b of document.querySelectorAll('.aba')) {
@@ -234,7 +258,7 @@ function renderAbas() {
     b.classList.toggle('ativa', on);
     b.setAttribute('aria-selected', on);
   }
-  if (!['inicio', 'atalhos'].includes(estado.aba) && !siteDe(estado.aba)?.ativo) estado.aba = 'inicio';
+  if (!['inicio', 'atalhos'].includes(estado.aba) && (!siteDe(estado.aba)?.ativo || usaApp(siteDe(estado.aba)))) estado.aba = 'inicio';
   ajustarTopo();
 }
 // sem espaço para todos os ícones, o nome some (o rostinho fica) e a faixa de sites passa a rolar
@@ -1098,7 +1122,13 @@ function renderSites() {
     cb.onchange = () => { x.ativo = cb.checked; if (!x.ativo && NO_APP) invoke('web_fechar', { nome: x.id }); gravar(); renderAbas(); };
     const tirar = SITES_PADRAO.some((p) => p.id === x.id) ? el('span') : el('button', { class: 'btn-icone', title: 'Tirar da lista', 'aria-label': `Tirar ${x.nome}` }, icone('fechar'));
     if (tirar.tagName === 'BUTTON') tirar.onclick = () => { dados.sites.splice(i, 1); if (NO_APP) invoke('web_fechar', { nome: x.id }); gravar(); renderAbas(); renderSites(); };
-    return el('label', { class: 'site-linha' }, cb, el('span', { class: 'site-ic' }, icone(x.icone || 'globo')), el('span', { class: 'site-nome' }, x.nome, el('small', {}, x.url.replace(/^https:\/\//, ''))), tirar);
+    let modo = el('span');
+    if (temApp(x)) {
+      modo = el('button', { type: 'button', class: `site-modo${usaApp(x) ? ' app' : ''}`, title: usaApp(x) ? 'Abre o app instalado no PC (já logado). Clique para abrir dentro do Hub.' : 'Abre dentro do Hub. Clique para abrir o app instalado no PC.' }, usaApp(x) ? 'App do PC' : 'No Hub');
+      modo.onclick = (e) => { e.preventDefault(); e.stopPropagation(); if (usaApp(x)) x.web = true; else delete x.web; if (usaApp(x) && NO_APP) invoke('web_fechar', { nome: x.id }); gravar(); renderAbas(); renderSites(); };
+    }
+    const sub = usaApp(x) ? 'abre o app instalado' : x.url.replace(/^https:\/\//, '');
+    return el('label', { class: 'site-linha' }, cb, el('span', { class: 'site-ic' }, icone(x.icone || 'globo')), el('span', { class: 'site-nome' }, x.nome, el('small', {}, sub)), modo, tirar);
   }));
 }
 
@@ -1191,6 +1221,7 @@ async function iniciar() {
   ligarTeclado();
   ligarSoltar();
   renderAbas();
+  lerApps();
   window.Inicio?.iniciar();
   $('#b-fechar').onclick = recolher;
   $('#b-fixar').onclick = () => { estado.fixo = !estado.fixo; $('#b-fixar').setAttribute('aria-pressed', estado.fixo); aviso(estado.fixo ? 'Fica aberto até você recolher' : 'Recolhe ao clicar fora'); };
