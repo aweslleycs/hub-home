@@ -15,7 +15,7 @@ const TAMANHOS = { atalhos: [600, 540], whatsapp: [1060, 760], instagram: [580, 
 const NOMES_SITE = { whatsapp: 'WhatsApp', instagram: 'Instagram' };
 const CDN_CAPA = (appid) => `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${appid}/library_600x900.jpg`;
 
-let dados = { versao: 1, categorias: [], bolha: null, prefs: { guardar: true } };
+let dados = { versao: 1, categorias: [], bolha: null, prefs: { guardar: true }, aparencia: { tema: 'ambar', custom: {} } };
 const estado = { modo: 'bolha', aba: 'atalhos', vista: 'inicio', cat: null, fixo: false, segurar: false, bolhaPos: null, tam: TAMANHOS.atalhos };
 
 // ---------- utilidades ----------
@@ -146,7 +146,7 @@ function ligarBolha() {
     salvarT = setTimeout(() => { dados.bolha = { x: payload.x, y: payload.y }; gravar(); }, 400);
   });
   W.onFocusChanged(({ payload: focado }) => {
-    if (focado || estado.modo !== 'painel' || estado.fixo || estado.segurar || estado.aba !== 'atalhos') return;
+    if (focado || estado.modo !== 'painel' || estado.fixo || estado.segurar || estado.aba !== 'atalhos' || estado.vista === 'aparencia') return;
     setTimeout(async () => { if (!(await W.isFocused?.().catch(() => false)) && !estado.segurar) recolher(); }, 120);
   });
 }
@@ -176,7 +176,7 @@ async function mostrarAba(aba, inicial = false) {
   if (estado.modo === 'painel' && mudou && !inicial) await dimensionar();
   if (aba === 'atalhos') {
     if (NO_APP) invoke('web_esconder');
-    mostrarVista(['categoria', 'importar'].includes(estado.vista) ? estado.vista : 'inicio');
+    mostrarVista(['categoria', 'importar', 'aparencia'].includes(estado.vista) ? estado.vista : 'inicio');
     return;
   }
   mostrarVista('web');
@@ -186,7 +186,7 @@ async function mostrarAba(aba, inicial = false) {
   await invoke('web_mostrar', { nome: aba, x: 6, y: TOPO, w: lw - 12, h: lh - TOPO - 6 }).catch((e) => aviso(String(e), true));
 }
 
-const VISTAS = { inicio: '#v-inicio', categoria: '#v-categoria', importar: '#v-importar', web: '#v-web' };
+const VISTAS = { inicio: '#v-inicio', categoria: '#v-categoria', importar: '#v-importar', aparencia: '#v-aparencia', web: '#v-web' };
 function mostrarVista(v) {
   for (const [k, s] of Object.entries(VISTAS)) $(s).hidden = k !== v;
   if (v !== 'web') estado.vista = v;
@@ -698,6 +698,7 @@ function ligarTeclado() {
       if (estado.modo !== 'painel') return;
       if (estado.aba === 'atalhos' && estado.vista === 'categoria') return comTransicao(() => mostrarVista('inicio'));
       if (estado.aba === 'atalhos' && estado.vista === 'importar') return voltarImportar();
+      if (estado.aba === 'atalhos' && estado.vista === 'aparencia') return mostrarVista('inicio');
       return recolher();
     }
     if (estado.modo !== 'painel' || estado.aba !== 'atalhos') return;
@@ -733,6 +734,315 @@ function voltarImportar() {
   else mostrarVista('inicio');
 }
 
+// ---------- aparência: rosto do Hub (por partes) + temas + cores do painel ----------
+const TEMAS = {
+  ambar: { nome: 'Âmbar', d: 'O padrão da casa', fundo: '#1b1a19', texto: '#efece8', acento: '#f2a33a', acento2: '#ffcf8a', fonte: 'sistema', raio: 14,
+    rosto: { moldura: 'aneis', olhos: 'barras', boca: 'nenhuma', acessorio: 'telhado' } },
+  pixel: { nome: 'Pixel', d: '8 bits: rosto em pixel, fonte pixelada, sombra dura', fundo: '#1a1c2c', texto: '#f4f4f4', acento: '#ffcd75', acento2: '#38b764', fonte: 'pixel', raio: 0,
+    rosto: { moldura: 'pixel', olhos: 'quadrados', boca: 'sorriso', acessorio: 'antena' } },
+  deco: { nome: 'Art déco sombrio', d: 'Máscara de latão, ocultismo dos anos 20 (clima Deadlock)', fundo: '#15120f', texto: '#e9dcc2', acento: '#c9a55c', acento2: '#4fa39b', fonte: 'deco', raio: 4, caixa: 'uppercase', espaco: '.1em',
+    rosto: { moldura: 'deco', olhos: 'sonolentos', boca: 'nenhuma', acessorio: 'chifres' } },
+  arcano: { nome: 'Arcano dourado', d: 'Moldura hexagonal com gema arcana (clima LoL)', fundo: '#010a13', texto: '#f0e6d2', acento: '#c8aa6e', acento2: '#0ac8b9', fonte: 'arcano', raio: 2, caixa: 'uppercase', espaco: '.06em',
+    rosto: { moldura: 'hex', olhos: 'pontos', boca: 'nenhuma', acessorio: 'coroa' } },
+  hud: { nome: 'HUD holográfico', d: 'Visor de assistente de armadura (clima Jarvis)', fundo: '#041019', texto: '#d4f3ff', acento: '#38cfff', acento2: '#7ff3ff', fonte: 'hud', raio: 3,
+    rosto: { moldura: 'hud', olhos: 'visor', boca: 'nenhuma', acessorio: 'nenhum' } },
+  orbe: { nome: 'Orbe', d: 'Assistente de voz com fone, roxo e ciano', fundo: '#100f18', texto: '#ecebf5', acento: '#8b5cf6', acento2: '#22d3ee', fonte: 'sistema', raio: 20,
+    rosto: { moldura: 'orbe', olhos: 'pontos', boca: 'sorriso', acessorio: 'fone' } },
+  neon: { nome: 'Neon', d: 'Synthwave: rosa e ciano, olhos felizes', fundo: '#140826', texto: '#f7ebff', acento: '#ff3ea5', acento2: '#2de2e6', fonte: 'hud', raio: 10,
+    rosto: { moldura: 'orbe', olhos: 'felizes', boca: 'nenhuma', acessorio: 'antena' } },
+  terminal: { nome: 'Terminal', d: 'Verde no preto, olhos de cursor', fundo: '#050905', texto: '#bff7b8', acento: '#3cff6e', acento2: '#3cff6e', fonte: 'mono', raio: 2,
+    rosto: { moldura: 'simples', olhos: 'quadrados', boca: 'reta', acessorio: 'nenhum' } },
+  papel: { nome: 'Papel', d: 'Claro, para usar de dia', fundo: '#f6f3ee', texto: '#201d19', acento: '#d9480f', acento2: '#0e7490', fonte: 'sistema', raio: 12,
+    rosto: { moldura: 'aneis', olhos: 'barras', boca: 'sorriso', acessorio: 'telhado' } },
+};
+const FONTES = {
+  sistema: { nome: 'Segoe (sistema)', texto: '"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif', titulo: '"Segoe UI Variable Display","Segoe UI Semibold","Segoe UI",system-ui,sans-serif' },
+  pixel: { nome: 'Pixel', texto: '"Pixelify Sans","Segoe UI",sans-serif', titulo: '"Pixelify Sans","Segoe UI",sans-serif' },
+  hud: { nome: 'Técnica (Bahnschrift)', texto: 'Bahnschrift,"Segoe UI",sans-serif', titulo: 'Bahnschrift,"Segoe UI",sans-serif' },
+  deco: { nome: 'Serifa clássica', texto: '"Segoe UI Variable Text","Segoe UI",sans-serif', titulo: '"Palatino Linotype",Constantia,Georgia,serif' },
+  arcano: { nome: 'Serifa de cerimônia', texto: '"Segoe UI Variable Text","Segoe UI",sans-serif', titulo: 'Constantia,"Palatino Linotype",Georgia,serif' },
+  mono: { nome: 'Mono (Cascadia)', texto: '"Cascadia Mono",Consolas,monospace', titulo: '"Cascadia Mono",Consolas,monospace' },
+};
+const PARTES = {
+  moldura: { aneis: 'Anéis', simples: 'Simples', hud: 'HUD', orbe: 'Orbe', deco: 'Art déco', hex: 'Hexágono', pixel: 'Pixel' },
+  olhos: { barras: 'Barras', pontos: 'Pontos', felizes: 'Felizes', visor: 'Visor', quadrados: 'Quadrados', sonolentos: 'Sonolentos' },
+  boca: { nenhuma: 'Sem boca', sorriso: 'Sorriso', reta: 'Reta', o: 'Surpresa' },
+  acessorio: { nenhum: 'Nenhum', telhado: 'Telhado', antena: 'Antena', fone: 'Fone', coroa: 'Coroa', chifres: 'Chifres' },
+};
+const AMOSTRAS = ['#f2a33a', '#ff5d5d', '#ff3ea5', '#8b5cf6', '#38cfff', '#3cff6e', '#c9a55c', '#f4f4f4'];
+const ANIM_PADRAO = { piscar: true, girar: true, respirar: false };
+
+function luminancia(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  const c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+function misturar(a, b, p) { // a*(1-p) + b*p, em hex
+  const x = parseInt(a.slice(1), 16), y = parseInt(b.slice(1), 16);
+  const c = [16, 8, 0].map((s) => Math.round(((x >> s) & 255) * (1 - p) + ((y >> s) & 255) * p));
+  return `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+}
+const temaEfetivo = () => {
+  const base = TEMAS[dados.aparencia.tema] || TEMAS.ambar, c = dados.aparencia.custom;
+  return { ...base, ...c, rosto: { ...base.rosto, ...(c.rosto || {}) } };
+};
+// cores do rosto: as escolhidas ou as derivadas do tema
+function coresRosto(t) {
+  const r = t.rosto;
+  return {
+    anel: r.corAnel || t.acento,
+    anel2: r.corAnel2 || t.acento2 || t.acento,
+    olho: r.corOlho || misturar(t.texto, t.acento, 0.45),
+    vidro: r.corVidro || misturar(t.fundo, t.acento, 0.12),
+  };
+}
+
+// ---------- desenho do rosto (SVG 64x64) ----------
+let idRosto = 0;
+function svgRosto(r, cor) {
+  const id = `r${++idRosto}`;
+  if (r.moldura === 'pixel') return svgRostoPixel(r, cor);
+  const fundoEscuro = misturar(cor.vidro, '#000000', 0.45);
+  const P = [];
+  P.push(`<defs>
+    <radialGradient id="${id}h" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="${cor.anel}" stop-opacity="0"/><stop offset=".62" stop-color="${cor.anel}" stop-opacity=".24"/><stop offset="1" stop-color="${cor.anel}" stop-opacity="0"/></radialGradient>
+    <radialGradient id="${id}v" cx="50%" cy="42%" r="58%"><stop offset="0" stop-color="${cor.vidro}" stop-opacity=".95"/><stop offset="1" stop-color="${fundoEscuro}" stop-opacity=".97"/></radialGradient>
+    <linearGradient id="${id}g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${cor.anel}"/><stop offset="1" stop-color="${cor.anel2}"/></linearGradient></defs>`);
+  P.push(`<g class="respira">`);
+  P.push(`<circle class="halo" cx="32" cy="32" r="32" fill="url(#${id}h)"/>`);
+  const cabeca = r.moldura === 'hex' ? 22 : 23.5;
+  P.push(`<circle cx="32" cy="32" r="${cabeca}" fill="url(#${id}v)"/>`);
+  const anel = (raio, larg, extra = '') => `<circle cx="32" cy="32" r="${raio}" fill="none" stroke="${cor.anel}" stroke-width="${larg}" ${extra}/>`;
+  switch (r.moldura) {
+    case 'simples':
+      P.push(anel(27.5, 2.2));
+      break;
+    case 'hud':
+      P.push(anel(24.5, 1, 'opacity=".8"'));
+      P.push(`<circle class="gira" cx="32" cy="32" r="30.5" fill="none" stroke="${cor.anel}" stroke-width="1" stroke-dasharray="14 4 2 4"/>`);
+      P.push(`<circle class="gira-r" cx="32" cy="32" r="18" fill="none" stroke="${cor.anel2}" stroke-width=".8" stroke-dasharray="6 3" opacity=".6"/>`);
+      P.push(`<path d="M32 .5v4.5M32 59v4.5M.5 32h4.5M59 32h4.5" stroke="${cor.anel}" stroke-width="1.4" stroke-linecap="round"/>`);
+      break;
+    case 'orbe':
+      P.push(`<circle cx="32" cy="32" r="27" fill="none" stroke="url(#${id}g)" stroke-width="3.2"/>`);
+      P.push(`<circle class="pulsa" cx="32" cy="32" r="23.8" fill="none" stroke="url(#${id}g)" stroke-width="1.2" opacity=".35"/>`);
+      P.push(`<g class="gira-l"><circle cx="32" cy="5" r="1.6" fill="${cor.anel2}"/></g>`);
+      break;
+    case 'deco': {
+      P.push(anel(28.8, 1.3), anel(26.4, .6, 'opacity=".7"'));
+      const raios = [];
+      for (let i = 0; i < 24; i++) {
+        const ang = (i / 24) * Math.PI * 2, l = i % 2 ? 1.6 : 3.2;
+        const [c, s2] = [Math.cos(ang), Math.sin(ang)];
+        raios.push(`M${(32 + c * 29.6).toFixed(2)} ${(32 + s2 * 29.6).toFixed(2)}L${(32 + c * (29.6 + l)).toFixed(2)} ${(32 + s2 * (29.6 + l)).toFixed(2)}`);
+      }
+      P.push(`<path d="${raios.join('')}" stroke="${cor.anel}" stroke-width=".8" opacity=".85"/>`);
+      P.push([[32, 3.2], [60.8, 32], [32, 60.8], [3.2, 32]].map(([x, y]) => `<path d="M${x} ${y - 2.2}l2.2 2.2-2.2 2.2-2.2-2.2z" fill="${cor.anel2}"/>`).join(''));
+      P.push(`<path d="M21 23.5 32 19l11 4.5" fill="none" stroke="${cor.anel}" stroke-width=".7" opacity=".6"/>`);
+      break;
+    }
+    case 'hex': {
+      const hex = (raio) => Array.from({ length: 6 }, (_, i) => { const ang = -Math.PI / 2 + (i * Math.PI) / 3; return `${(32 + Math.cos(ang) * raio).toFixed(2)},${(32 + Math.sin(ang) * raio).toFixed(2)}`; }).join(' ');
+      P.push(`<polygon points="${hex(29.5)}" fill="none" stroke="${cor.anel}" stroke-width="1.8" stroke-linejoin="round"/>`);
+      P.push(`<polygon points="${hex(25.5)}" fill="none" stroke="${cor.anel}" stroke-width=".7" opacity=".5"/>`);
+      P.push(`<path d="M32 .8l3.2 3.6L32 8l-3.2-3.6z" fill="${cor.anel2}"/><path d="M32 63.2l2.2-2.6L32 58l-2.2 2.6z" fill="${cor.anel2}" opacity=".8"/>`);
+      break;
+    }
+    default: // anéis
+      P.push(anel(28.6, 1.4, 'opacity=".9"'));
+      P.push(`<circle class="gira" cx="32" cy="32" r="25.4" fill="none" stroke="${cor.anel}" stroke-width=".8" stroke-dasharray="3 5" opacity=".45"/>`);
+      P.push(anel(21.2, 1, 'opacity=".7"'));
+      P.push(`<g class="gira-l"><circle cx="32" cy="3.4" r="1.2" fill="${cor.olho}"/></g><g class="gira-r"><circle cx="32" cy="6.6" r=".85" fill="${cor.olho}"/></g>`);
+  }
+  // olhos
+  const o = cor.olho;
+  const olhos = {
+    barras: `<rect class="pisca" x="20.5" y="29" width="9" height="3.6" rx="1.8" fill="${o}"/><rect class="pisca" x="34.5" y="29" width="9" height="3.6" rx="1.8" fill="${o}"/>`,
+    pontos: `<circle class="pisca" cx="26" cy="31" r="2.4" fill="${o}"/><circle class="pisca" cx="38" cy="31" r="2.4" fill="${o}"/>`,
+    felizes: `<path d="M21 33.2q4.5-5.4 9 0M34 33.2q4.5-5.4 9 0" fill="none" stroke="${o}" stroke-width="2.4" stroke-linecap="round"/>`,
+    visor: `<rect class="pisca" x="18" y="29.3" width="28" height="3.4" rx="1.7" fill="${o}"/>`,
+    quadrados: `<rect class="pisca" x="21.5" y="28" width="6" height="6" fill="${o}"/><rect class="pisca" x="36.5" y="28" width="6" height="6" fill="${o}"/>`,
+    sonolentos: `<path class="pisca" d="M20.5 30h9a4.5 3.6 0 0 1-9 0z" fill="${o}"/><path class="pisca" d="M34.5 30h9a4.5 3.6 0 0 1-9 0z" fill="${o}"/>`,
+  };
+  P.push(olhos[r.olhos] || olhos.barras);
+  const bocas = {
+    sorriso: `<path d="M27 39.5q5 4.2 10 0" fill="none" stroke="${o}" stroke-width="1.8" stroke-linecap="round"/>`,
+    reta: `<path d="M28.5 40.5h7" stroke="${o}" stroke-width="1.8" stroke-linecap="round"/>`,
+    o: `<circle cx="32" cy="40.6" r="1.9" fill="none" stroke="${o}" stroke-width="1.5"/>`,
+  };
+  P.push(bocas[r.boca] || '');
+  const a2 = cor.anel2, a1 = cor.anel;
+  const acessorios = {
+    telhado: `<path d="M24.5 22.5 32 16.8l7.5 5.7" fill="none" stroke="${o}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/>`,
+    antena: `<path d="M32 8.6V1.8" stroke="${a1}" stroke-width="1.4" stroke-linecap="round"/><circle cx="32" cy="1.6" r="1.9" fill="${a2}"/>`,
+    fone: `<path d="M6.2 29A25.8 25.8 0 0 1 57.8 29" fill="none" stroke="${a1}" stroke-width="1.8" stroke-linecap="round"/><rect x="2.4" y="25.5" width="6.4" height="13" rx="2.6" fill="${a2}"/><rect x="55.2" y="25.5" width="6.4" height="13" rx="2.6" fill="${a2}"/><path d="M8.8 36q2 7 10 9" fill="none" stroke="${a1}" stroke-width="1.2" stroke-linecap="round"/><circle cx="19.4" cy="45.2" r="1.4" fill="${a2}"/>`,
+    coroa: `<path d="M22.5 12.5l2-7.5 4.2 4 3.3-6 3.3 6 4.2-4 2 7.5z" fill="${a2}" stroke="${a1}" stroke-width=".8" stroke-linejoin="round"/>`,
+    chifres: `<path d="M19.5 14.5C14.5 11 13.5 5.5 15.6 1.2 17 6 20 8.6 24 10.4z" fill="${a1}"/><path d="M44.5 14.5C49.5 11 50.5 5.5 48.4 1.2 47 6 44 8.6 40 10.4z" fill="${a1}"/>`,
+  };
+  P.push(acessorios[r.acessorio] || '');
+  P.push('</g>');
+  return P.join('');
+}
+
+// rosto em pixel art: grade 16x16 (cada pixel é um quadrado nítido)
+function svgRostoPixel(r, cor) {
+  const px = [];
+  const pt = (x, y, c, cls = '') => px.push(`<rect${cls ? ` class="${cls}"` : ''} x="${x * 4}" y="${y * 4}" width="4" height="4" fill="${c}"/>`);
+  const bloco = (x, y, w, h, c, cls) => px.push(`<rect class="${cls || ''}" x="${x * 4}" y="${y * 4}" width="${w * 4}" height="${h * 4}" fill="${c}"/>`);
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const d = Math.hypot(x - 7.5, y - 7.5);
+    if (d < 6.3) pt(x, y, cor.vidro); else if (d < 7.7) pt(x, y, cor.anel);
+  }
+  const o = cor.olho;
+  ({
+    barras: () => { bloco(4, 7, 3, 2, o, 'pisca'); bloco(9, 7, 3, 2, o, 'pisca'); },
+    pontos: () => { bloco(5, 7, 2, 2, o, 'pisca'); bloco(9, 7, 2, 2, o, 'pisca'); },
+    felizes: () => { pt(4, 8, o); pt(5, 7, o); pt(6, 8, o); pt(9, 8, o); pt(10, 7, o); pt(11, 8, o); },
+    visor: () => bloco(4, 7, 8, 2, o, 'pisca'),
+    quadrados: () => { bloco(4, 6, 3, 3, o, 'pisca'); bloco(9, 6, 3, 3, o, 'pisca'); },
+    sonolentos: () => { bloco(4, 8, 3, 1, o, 'pisca'); bloco(9, 8, 3, 1, o, 'pisca'); },
+  }[r.olhos] || (() => {}))();
+  ({ sorriso: () => { pt(6, 11, o); pt(7, 12, o); pt(8, 12, o); pt(9, 11, o); }, reta: () => bloco(6, 11, 4, 1, o), o: () => bloco(7, 11, 2, 2, o) }[r.boca] || (() => {}))();
+  ({
+    telhado: () => { pt(6, 4, o); pt(7, 3, o); pt(8, 3, o); pt(9, 4, o); },
+    antena: () => { pt(7, 0, cor.anel2); pt(8, 0, cor.anel2); },
+    fone: () => { bloco(0, 6, 1, 4, cor.anel2); bloco(15, 6, 1, 4, cor.anel2); },
+    coroa: () => { pt(5, 0, cor.anel2); pt(7, 0, cor.anel2); pt(8, 0, cor.anel2); pt(10, 0, cor.anel2); bloco(5, 1, 6, 1, cor.anel2); },
+    chifres: () => { pt(2, 1, cor.anel); pt(3, 2, cor.anel); pt(13, 1, cor.anel); pt(12, 2, cor.anel); },
+  }[r.acessorio] || (() => {}))();
+  return `<g class="respira" shape-rendering="crispEdges">${px.join('')}</g>`;
+}
+
+function desenharRostos() {
+  const t = temaEfetivo(), cor = coresRosto(t), anim = { ...ANIM_PADRAO, ...(dados.aparencia.custom.anim || t.anim || {}) };
+  const marcar = (svg) => {
+    svg.classList.toggle('sem-piscar', !anim.piscar);
+    svg.classList.toggle('sem-girar', !anim.girar);
+    svg.classList.toggle('sem-respirar', !anim.respirar);
+  };
+  for (const sel of ['#rosto', '#ap-rosto']) { const s = $(sel); s.innerHTML = svgRosto(t.rosto, cor); marcar(s); }
+  $('#mini-rosto').innerHTML = svgRosto(t.rosto, cor);
+}
+
+function aplicarAparencia() {
+  dados.aparencia ||= { tema: 'ambar', custom: {} };
+  dados.aparencia.custom ||= {};
+  if (!TEMAS[dados.aparencia.tema]) dados.aparencia.tema = 'ambar';
+  const t = temaEfetivo(), raiz = document.documentElement, st = raiz.style, f = FONTES[t.fonte] || FONTES.sistema;
+  raiz.dataset.tema = dados.aparencia.tema;
+  const claro = luminancia(t.fundo) > 0.5;
+  st.setProperty('--fundo', t.fundo);
+  st.setProperty('--texto', t.texto);
+  st.setProperty('--acento', t.acento);
+  st.setProperty('--acento-2', t.acento2 || t.acento);
+  st.setProperty('--acento-texto', luminancia(t.acento) > 0.36 ? '#14110d' : '#ffffff');
+  st.setProperty('--raio-janela', `${t.raio}px`);
+  st.setProperty('--raio', `${Math.round(t.raio * 0.57)}px`);
+  st.setProperty('--raio-cartao', `${Math.round(t.raio * 0.86)}px`);
+  st.setProperty('--fonte', f.texto);
+  st.setProperty('--fonte-titulo', f.titulo);
+  st.setProperty('--caixa-titulo', t.caixa || 'none');
+  st.setProperty('--espaco-titulo', t.espaco || 'normal');
+  st.colorScheme = claro ? 'light' : 'dark';
+  if (claro) st.setProperty('--sombra', '0 10px 24px rgba(60, 50, 30, .18)'); else st.removeProperty('--sombra');
+  desenharRostos();
+}
+
+function renderAparencia() {
+  const a = dados.aparencia, t = temaEfetivo(), cor = coresRosto(t);
+  // partes do rosto: cada botão mostra o rosto atual com aquela opção
+  for (const [parte, opcoes] of Object.entries(PARTES)) {
+    $(`#ap-${parte}`).replaceChildren(...Object.entries(opcoes).map(([v, nome]) => {
+      const b = el('button', { role: 'radio', 'aria-checked': String(t.rosto[parte] === v), 'aria-label': nome, title: nome });
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('viewBox', '0 0 64 64');
+      svg.innerHTML = svgRosto({ ...t.rosto, [parte]: v }, cor);
+      b.append(svg);
+      b.onclick = () => ajustarRosto(parte, v);
+      return b;
+    }));
+  }
+  $('#ap-r-anel').value = cor.anel;
+  $('#ap-r-anel2').value = cor.anel2;
+  $('#ap-r-olho').value = cor.olho;
+  $('#ap-r-vidro').value = cor.vidro;
+  for (const b of $('#ap-amostras').children) b.setAttribute('aria-pressed', String(b.dataset.c === cor.anel));
+  const anim = { ...ANIM_PADRAO, ...(a.custom.anim || {}) };
+  for (const k of Object.keys(ANIM_PADRAO)) $(`#ap-a-${k}`).checked = anim[k];
+  const r = a.custom.rosto || {};
+  $('#b-ap-rosto-cores').disabled = !(r.corAnel || r.corAnel2 || r.corOlho || r.corVidro);
+  // temas prontos
+  $('#ap-temas').replaceChildren(...Object.entries(TEMAS).map(([id, p]) => {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 64 64');
+    svg.innerHTML = svgRosto(p.rosto, coresRosto({ ...p, rosto: p.rosto }));
+    const b = el('button', { class: 'ap-tema', role: 'radio', 'aria-checked': String(id === a.tema) },
+      el('div', { class: 'previa' }, svg, el('span', { class: 'p-linhas' }, el('i'), el('i')), el('span', { class: 'p-pilula' })),
+      el('strong', {}, p.nome), el('span', { class: 'd' }, p.d));
+    for (const [k, v] of [['--p-fundo', p.fundo], ['--p-texto', p.texto], ['--p-acento', p.acento], ['--p-acento-2', p.acento2 || p.acento], ['--p-fonte', (FONTES[p.fonte] || FONTES.sistema).titulo]]) b.style.setProperty(k, v);
+    b.onclick = () => { a.tema = id; a.custom = {}; aplicarAparencia(); gravar(); renderAparencia(); };
+    return b;
+  }));
+  const ajustes = Object.keys(a.custom).length;
+  $('#ap-base').textContent = `(sobre ${TEMAS[a.tema].nome}${ajustes ? ', com ajustes' : ''})`;
+  $('#b-ap-limpar').disabled = !ajustes;
+  $('#ap-acento').value = t.acento;
+  $('#ap-acento2').value = t.acento2 || t.acento;
+  $('#ap-fundo').value = t.fundo;
+  $('#ap-texto').value = t.texto;
+  $('#ap-raio').value = t.raio;
+  $('#ap-raio-v').textContent = `${t.raio}px`;
+  $('#ap-fonte').value = t.fonte;
+}
+
+function ajustarRosto(k, v) {
+  const c = dados.aparencia.custom;
+  c.rosto = { ...(c.rosto || {}), [k]: v };
+  aplicarAparencia(); gravar(); renderAparencia();
+}
+
+function ligarAparencia() {
+  $('#ap-fonte').replaceChildren(...Object.entries(FONTES).map(([id, f]) => el('option', { value: id }, f.nome)));
+  $('#ap-amostras').replaceChildren(...AMOSTRAS.map((c) => {
+    const b = el('button', { 'data-c': c, 'aria-label': `Anel ${c}`, title: c });
+    b.style.setProperty('--c', c);
+    b.onclick = () => ajustarRosto('corAnel', c);
+    return b;
+  }));
+  const ajustar = (k, v) => { dados.aparencia.custom[k] = v; aplicarAparencia(); gravar(); renderAparencia(); };
+  const segurar = (sel) => { $(sel).addEventListener('focus', () => (estado.segurar = true)); $(sel).addEventListener('blur', () => (estado.segurar = false)); };
+  for (const [id, k] of [['#ap-acento', 'acento'], ['#ap-acento2', 'acento2'], ['#ap-fundo', 'fundo'], ['#ap-texto', 'texto']]) {
+    segurar(id);
+    $(id).addEventListener('input', (e) => ajustar(k, e.target.value));
+  }
+  for (const [id, k] of [['#ap-r-anel', 'corAnel'], ['#ap-r-anel2', 'corAnel2'], ['#ap-r-olho', 'corOlho'], ['#ap-r-vidro', 'corVidro']]) {
+    segurar(id);
+    $(id).addEventListener('input', (e) => ajustarRosto(k, e.target.value));
+  }
+  for (const k of Object.keys(ANIM_PADRAO)) {
+    $(`#ap-a-${k}`).addEventListener('change', (e) => {
+      const c = dados.aparencia.custom;
+      c.anim = { ...ANIM_PADRAO, ...(c.anim || {}), [k]: e.target.checked };
+      aplicarAparencia(); gravar();
+    });
+  }
+  $('#b-ap-rosto-cores').onclick = () => {
+    const r = { ...(dados.aparencia.custom.rosto || {}) };
+    for (const k of ['corAnel', 'corAnel2', 'corOlho', 'corVidro']) delete r[k];
+    dados.aparencia.custom.rosto = r;
+    aplicarAparencia(); gravar(); renderAparencia();
+  };
+  $('#ap-raio').addEventListener('input', (e) => ajustar('raio', +e.target.value));
+  $('#ap-fonte').addEventListener('change', (e) => ajustar('fonte', e.target.value));
+  $('#b-ap-limpar').onclick = () => { dados.aparencia.custom = {}; aplicarAparencia(); gravar(); renderAparencia(); };
+  $('#b-ap-voltar').onclick = () => mostrarVista('inicio');
+  $('#b-aparencia').onclick = async () => {
+    if (estado.aba !== 'atalhos') await mostrarAba('atalhos');
+    mostrarVista('aparencia');
+    renderAparencia();
+  };
+}
+
 // ---------- exemplo para o navegador ----------
 function exemplo() {
   const [jogos, nav, prog] = dados.categorias;
@@ -753,6 +1063,8 @@ const INSTALADOS_EXEMPLO = [
 // ---------- início ----------
 async function iniciar() {
   await carregar();
+  aplicarAparencia();
+  ligarAparencia();
   ligarBolha();
   ligarCarrossel();
   ligarTeclado();

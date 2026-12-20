@@ -10,6 +10,19 @@ Clique nela e abre um painel com três abas:
 - **WhatsApp**: o WhatsApp Web dentro do painel. Entra uma vez com o QR code e fica salvo.
 - **Instagram**: o Instagram no formato de celular, para rolar o feed. Entra uma vez e fica salvo.
 
+## Aparência (botão de paleta no topo)
+
+- **Rosto do Hub**: monte a cara da bolinha por partes, com prévia ao vivo. Moldura (anéis, simples, HUD, orbe, art
+  déco, hexágono, pixel), olhos (barras, pontos, felizes, visor, quadrados, sonolentos), boca, acessório (telhado,
+  antena, fone, coroa, chifres), cores do anel, dos detalhes, dos olhos e do vidro, e as animações (piscar, girar,
+  respirar).
+- **Temas prontos**: trocam rosto e painel juntos. São eles: Âmbar, Pixel, Art déco sombrio (clima Deadlock), Arcano
+  dourado (clima LoL), HUD holográfico (clima Jarvis), Orbe (assistente de voz), Neon, Terminal e Papel (claro).
+  Os temas só se inspiram no clima dos jogos e assistentes, sem usar nenhuma arte, logo ou nome oficial.
+- **Cores do painel**: destaque, segunda cor, fundo, texto, cantos e fonte, por cima do tema escolhido.
+
+A fonte do tema Pixel (Pixelify Sans, licença OFL) vai junto no app, em `ui/fontes/`.
+
 ## De onde vêm os atalhos
 
 - **Instalados**: a mesma lista do Menu Iniciar (programas, apps da Microsoft Store, jogos da Steam, Riot,

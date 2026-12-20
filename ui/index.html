@@ -18,49 +18,25 @@
   <symbol id="i-arquivo" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></symbol>
   <symbol id="i-pasta" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
   <symbol id="i-buscar" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+  <symbol id="i-paleta" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.8-1.7H17a4 4 0 0 0 4-4c0-4.4-4-8.2-9-8.2z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10.5" cy="7" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/></symbol>
   <symbol id="i-app" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 12h6M12 9v6"/></symbol>
 </svg>
 
 <!-- Bolinha: arraste para mover, clique para abrir, solte atalhos em cima dela para guardar -->
 <div id="bolha" class="bolha" role="button" tabindex="0" aria-label="Hub Casa: abrir">
-  <svg class="rosto" viewBox="0 0 64 64" aria-hidden="true">
-    <defs>
-      <radialGradient id="r-halo" cx="50%" cy="50%" r="50%">
-        <stop offset="0" stop-color="var(--brilho)" stop-opacity=".0"/>
-        <stop offset=".62" stop-color="var(--brilho)" stop-opacity=".26"/>
-        <stop offset="1" stop-color="var(--brilho)" stop-opacity="0"/>
-      </radialGradient>
-      <radialGradient id="r-vidro" cx="50%" cy="42%" r="58%">
-        <stop offset="0" stop-color="#2a1d12" stop-opacity=".92"/>
-        <stop offset="1" stop-color="#120c07" stop-opacity=".96"/>
-      </radialGradient>
-    </defs>
-    <circle class="halo" cx="32" cy="32" r="32" fill="url(#r-halo)"/>
-    <circle class="cabeca" cx="32" cy="32" r="23.5" fill="url(#r-vidro)"/>
-    <g class="aneis">
-      <circle class="anel anel-ext" cx="32" cy="32" r="28.6"/>
-      <circle class="anel anel-meio" cx="32" cy="32" r="25.4"/>
-      <circle class="anel anel-int" cx="32" cy="32" r="21.2"/>
-      <g class="orbita orbita-1"><circle class="particula" cx="32" cy="3.4" r="1.2"/></g>
-      <g class="orbita orbita-2"><circle class="particula" cx="32" cy="6.6" r=".85"/></g>
-    </g>
-    <g class="olhos">
-      <rect class="olho" x="20.5" y="29" width="9" height="3.6" rx="1.8"/>
-      <rect class="olho" x="34.5" y="29" width="9" height="3.6" rx="1.8"/>
-    </g>
-    <path class="telhado" d="M24.5 22.5 32 16.8l7.5 5.7"/>
-  </svg>
+  <svg class="rosto" id="rosto" viewBox="0 0 64 64" aria-hidden="true"></svg>
 </div>
 
 <section id="painel" class="painel" hidden aria-label="Hub Casa">
   <header class="topo" data-tauri-drag-region>
-    <div class="marca" data-tauri-drag-region><span class="mini-rosto" aria-hidden="true"></span><strong data-tauri-drag-region>Casa</strong></div>
+    <div class="marca" data-tauri-drag-region><svg class="mini-rosto" id="mini-rosto" viewBox="0 0 64 64" aria-hidden="true"></svg><strong data-tauri-drag-region>Casa</strong></div>
     <nav class="abas" role="tablist" aria-label="Seções">
       <button class="aba ativa" role="tab" aria-selected="true" data-aba="atalhos">Atalhos</button>
       <button class="aba" role="tab" aria-selected="false" data-aba="whatsapp">WhatsApp</button>
       <button class="aba" role="tab" aria-selected="false" data-aba="instagram">Instagram</button>
     </nav>
     <div class="acoes">
+      <button id="b-aparencia" class="btn-icone" aria-label="Aparência" title="Aparência: temas e cores"><svg class="ic"><use href="#i-paleta"/></svg></button>
       <button id="b-recarregar" class="btn-icone" hidden aria-label="Recarregar" title="Recarregar a página"><svg class="ic"><use href="#i-recarregar"/></svg></button>
       <button id="b-fixar" class="btn-icone" aria-pressed="false" aria-label="Manter aberto" title="Manter aberto (não recolhe ao clicar fora)"><svg class="ic"><use href="#i-fixar"/></svg></button>
       <button id="b-fechar" class="btn-icone" aria-label="Recolher" title="Recolher (Esc)"><svg class="ic"><use href="#i-fechar"/></svg></button>
@@ -111,6 +87,53 @@
       <div class="imp-rodape">
         <label class="marcar marcar-2" id="imp-guardar-rot"><input type="checkbox" id="imp-guardar" checked><span>Tirar da área de trabalho<span class="nota">Vão para uma pasta do Hub Casa. Tirar do Hub devolve.</span></span></label>
         <button id="b-imp-ok" class="btn btn-primario">Adicionar</button>
+      </div>
+    </div>
+
+    <!-- Aparência: presets temáticos + personalização -->
+    <div id="v-aparencia" class="vista v-aparencia" hidden>
+      <div class="cat-topo">
+        <button id="b-ap-voltar" class="btn-icone" aria-label="Voltar"><svg class="ic"><use href="#i-voltar"/></svg></button>
+        <h2 class="cat-nome">Aparência</h2>
+      </div>
+      <div class="ap-rolagem">
+        <div class="ap-sec">Rosto do Hub</div>
+        <div class="ap-rosto">
+          <div class="ap-previa"><svg id="ap-rosto" class="rosto-grande" viewBox="0 0 64 64" aria-label="Prévia do rosto"></svg></div>
+          <div class="ap-partes">
+            <div class="ap-parte"><span>Moldura</span><div class="chips" id="ap-moldura" role="radiogroup" aria-label="Moldura"></div></div>
+            <div class="ap-parte"><span>Olhos</span><div class="chips" id="ap-olhos" role="radiogroup" aria-label="Olhos"></div></div>
+            <div class="ap-parte"><span>Boca</span><div class="chips" id="ap-boca" role="radiogroup" aria-label="Boca"></div></div>
+            <div class="ap-parte"><span>Acessório</span><div class="chips" id="ap-acessorio" role="radiogroup" aria-label="Acessório"></div></div>
+          </div>
+        </div>
+        <div class="ap-ajustes">
+          <div class="ap-linha"><span>Anel</span><div class="ap-cores" id="ap-amostras"></div><input type="color" id="ap-r-anel" aria-label="Cor do anel"></div>
+          <div class="ap-linha"><span>Detalhe</span><div class="nota">gema, antena, coroa, degradê</div><input type="color" id="ap-r-anel2" aria-label="Cor dos detalhes"></div>
+          <div class="ap-linha"><span>Olhos</span><div></div><input type="color" id="ap-r-olho" aria-label="Cor dos olhos"></div>
+          <div class="ap-linha"><span>Vidro</span><div></div><input type="color" id="ap-r-vidro" aria-label="Cor de dentro do rosto"></div>
+          <div class="ap-linha ap-anim"><span>Animação</span>
+            <div class="ap-marcas">
+              <label class="marcar"><input type="checkbox" id="ap-a-piscar"> Piscar</label>
+              <label class="marcar"><input type="checkbox" id="ap-a-girar"> Girar</label>
+              <label class="marcar"><input type="checkbox" id="ap-a-respirar"> Respirar</label>
+            </div><span></span></div>
+          <button id="b-ap-rosto-cores" class="btn btn-texto">Usar as cores do tema no rosto</button>
+        </div>
+
+        <div class="ap-sec">Temas prontos <span class="nota">trocam o rosto e o painel juntos</span></div>
+        <div id="ap-temas" class="ap-temas" role="radiogroup" aria-label="Tema"></div>
+
+        <div class="ap-sec">Cores do painel <span class="nota" id="ap-base"></span></div>
+        <div class="ap-ajustes">
+          <div class="ap-linha"><span>Destaque</span><div></div><input type="color" id="ap-acento" aria-label="Cor de destaque"></div>
+          <div class="ap-linha"><span>Segunda cor</span><div></div><input type="color" id="ap-acento2" aria-label="Segunda cor"></div>
+          <div class="ap-linha"><span>Fundo</span><div></div><input type="color" id="ap-fundo" aria-label="Cor de fundo"></div>
+          <div class="ap-linha"><span>Texto</span><div></div><input type="color" id="ap-texto" aria-label="Cor do texto"></div>
+          <div class="ap-linha"><span>Cantos</span><input type="range" id="ap-raio" min="0" max="24" step="1" aria-label="Arredondamento dos cantos"><output id="ap-raio-v" class="num"></output></div>
+          <div class="ap-linha"><span>Fonte</span><select id="ap-fonte" class="ap-select" aria-label="Fonte"></select><span></span></div>
+        </div>
+        <button id="b-ap-limpar" class="btn">Voltar ao tema original</button>
       </div>
     </div>
 
