@@ -28,6 +28,7 @@ agenda, notas e o que está tocando. A ideia é deixar a área de trabalho vazia
 - [Onde ficam os dados](#onde-ficam-os-dados)
 - [Perguntas frequentes](#perguntas-frequentes)
 - [Compilar a partir do código](#compilar-a-partir-do-código)
+- [Notas de versão](CHANGELOG.md)
 - [Licença](#licença)
 
 ## Baixar e instalar
